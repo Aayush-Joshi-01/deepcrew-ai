@@ -1,6 +1,6 @@
 ---
 title: "Chat sessions"
-description: "Stored conversations with branching, export and streaming."
+description: "Stored conversations with branching, model switching, export and streaming."
 ---
 
 <Prompt description="Implement Chat sessions with an AI assistant" actions={["copy", "cursor"]}>
@@ -11,28 +11,102 @@ First confirm the import paths and signatures against the installed package vers
 My use case: [describe what you're building here]
 </Prompt>
 
-`ChatSession` keeps history in a `ChatStore`: `InMemoryChatStore`, `SQLiteChatStore`, `PostgresChatStore` (`postgres` extra), `MongoChatStore` (`mongo` extra) or your own subclass.
+`ChatSession` wraps an agent with stored, multi-turn conversations.
 
 ```python
 from deepcrew import Agent, ChatSession, EventType, SQLiteChatStore
 
-chat = ChatSession(Agent(name="bot", model="openai/gpt-4o-mini"), SQLiteChatStore("chat.db"))
-conversation = await chat.create()
+agent = Agent(name="assistant", model="openai/gpt-4o-mini", follow_up_questions=3)
+chat = ChatSession(agent, SQLiteChatStore("chat.db"))
 
+conversation = await chat.create()
 async for event in chat.stream(conversation.id, "Name three pelicans."):
     if event.event is EventType.TEXT_DELTA:
-        print(event.data["chunk"], end="")
+        print(event.data["chunk"], end="", flush=True)
+    elif event.event is EventType.DONE:
+        print()
+        print(event.data["follow_ups"])
 ```
 
-- Messages form a tree: `edit` and `regenerate` create branches; `siblings`, `switch_branch` and `fork` move between them.
-- `set_model` changes the model mid-conversation.
-- A cancelled reply is saved as far as it got.
-- Artifacts and sandboxes are kept per conversation.
+## Constructor
 
-## Keeping history yourself
+| Argument | Default | What it does |
+|---|---|---|
+| `agent` | required | Answers every conversation. |
+| `store` | `InMemoryChatStore()` | Where conversations live. |
+| `context` | `agent.context` | A `ContextManager` for long conversations. |
 
-Skip `ChatSession`, call `run_agent`, and store `result.messages` in your own database.
+## Conversations
 
-## Follow-up questions
+| Method | What it does |
+|---|---|
+| `await create(title=None, model=None, system_prompt=None)` | New conversation. `model` and `system_prompt` override the agent's for this thread. |
+| `await get(conversation_id)` | Fetch it, or raise `ConversationNotFoundError`. |
+| `await list_conversations(query=None, limit=50, offset=0)` | Newest activity first. `query` searches titles and message text. |
+| `await rename(conversation_id, title)` | Set the title. |
+| `await set_model(conversation_id, model)` | Switch model mid-conversation; `None` returns to the agent's. |
+| `await delete(conversation_id)` | Remove it, its messages and its managed sandbox. |
 
-`Agent(follow_up_questions=3)` returns suggested next questions from the same model call, in `AgentResult.follow_ups` and a `FOLLOW_UPS` event.
+A conversation without a title takes one from the first 60 characters of the first user message.
+
+## Sending
+
+| Method | Returns |
+|---|---|
+| `stream(conversation_id, content, attachments=None, policy=None)` | Async stream of events |
+| `await send(conversation_id, content, attachments=None)` | The finished `AgentResult` |
+
+The `DONE` event carries `final_text`, `conversation_id`, `message_id`, `title` and `follow_ups`. A failure inside a stream arrives as an `ERROR` event with `message`, not as an exception; `send` raises.
+
+```python
+from deepcrew import StreamPolicy, image
+
+result = await chat.send(conversation.id, "Describe this", attachments=[image("cat.png")])
+
+async for event in chat.stream(conversation.id, "Again", policy=StreamPolicy.chat()):
+    handle(event)
+```
+
+## Branching
+
+Messages form a tree. Editing or regenerating adds a branch and keeps the old one.
+
+| Method | What it does |
+|---|---|
+| `await history(conversation_id)` | Messages of the current branch. |
+| `edit(conversation_id, message_id, content, policy=None)` | Rewrite a user message and stream the new reply. |
+| `regenerate(conversation_id, policy=None)` | Answer the last user message again. |
+| `await siblings(conversation_id, message_id)` | All versions of a message, for a `< 2/3 >` control. |
+| `await switch_branch(conversation_id, message_id)` | Show the branch through that message. |
+| `await fork(conversation_id, message_id)` | Copy history up to it into a new conversation. |
+| `await export(conversation_id, fmt="markdown")` | `markdown` or `json` text of the current branch. |
+| `await compact(conversation_id)` | Summarise older messages now. |
+
+```python
+history = await chat.history(conversation.id)
+question = history[0]
+
+async for event in chat.edit(conversation.id, question.id, "Name three herons."):
+    handle(event)
+
+versions = await chat.siblings(conversation.id, question.id)
+await chat.switch_branch(conversation.id, versions[0].id)
+```
+
+## What is stored
+
+`Conversation`: `id`, `title`, `model`, `system_prompt`, `head_id`, `created_at`, `updated_at`, `metadata`.
+
+`ChatMessage`: `id`, `conversation_id`, `message` (the OpenAI-format dict), `parent_id`, `kind` (`message` or `summary`), `created_at`, `metadata`, and the `role` property. The last message of a reply has `model`, `input_tokens`, `output_tokens`, `cost_usd` and `follow_ups` in its metadata.
+
+## Cancelling
+
+Closing the stream cancels the run. Completed tool rounds and partial text are saved with `metadata["interrupted"] = True`.
+
+## Concurrency and isolation
+
+- One turn runs at a time per conversation, within one process. Behind several processes, route a conversation to one of them.
+- [Artifacts](/chat/artifacts) are separate per conversation, and a [sandbox manager](/code-execution/overview) keeps one sandbox per conversation.
+- Deleting a conversation does not delete its artifacts.
+
+See [Chat stores](/chat/stores) for the databases.

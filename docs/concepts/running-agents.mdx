@@ -1,0 +1,112 @@
+---
+title: "Running agents"
+description: "run_agent and resume_agent, every argument, the result object and what happens in a run."
+---
+
+```python
+from deepcrew import run_agent
+
+result = await run_agent(agent, [{"role": "user", "content": "Hello"}])
+```
+
+`messages` is your conversation in OpenAI format. Do not put the agent's `system_prompt` in it; the run adds it.
+
+## What happens in a run
+
+<Steps>
+  <Step title="Check the input">
+    Input [guardrails](/concepts/guardrails) run on the latest user message.
+  </Step>
+  <Step title="Build the prompt">
+    System prompt, output schema, follow-up instruction, memories, past episodes and playbook are placed before your messages.
+  </Step>
+  <Step title="Call the model">
+    The history is compacted if needed, then the reply is streamed.
+  </Step>
+  <Step title="Run tools">
+    All tool calls in a reply run in parallel. Their results are appended and the model is called again.
+  </Step>
+  <Step title="Finish">
+    A reply without tool calls is the answer. Output guardrails and structured parsing apply to it.
+  </Step>
+</Steps>
+
+## Arguments of `run_agent`
+
+| Argument | Type | What it does |
+|---|---|---|
+| `agent` | `Agent` | The configuration to run. |
+| `messages` | `list[dict]` | Conversation so far. |
+| `tool_defs` | `list[ToolDef] \| None` | Replace the agent's own tools for this run. |
+| `queue` | `asyncio.Queue \| None` | Receives [events](/operations/events) as they happen. |
+| `agent_id` | `str \| None` | Name used in events. Defaults to `agent.name`. |
+| `observability` | `ObservabilityConfig \| None` | [OpenTelemetry](/operations/observability) spans. |
+| `transcript` | `list \| None` | Filled with each completed assistant and tool message, so you keep them if the run is cancelled or fails. |
+| `checkpointer`, `run_id` | | Save the run so it can be [resumed](/operations/checkpoints). |
+
+<Note>With `loop_config` set, `transcript` and `observability` are not used and checkpoints are refused.</Note>
+
+## The result: `AgentResult`
+
+| Field | Meaning |
+|---|---|
+| `text` | The final answer. |
+| `messages` | Everything this run produced, ending with the answer. Append it to your history. |
+| `parsed` | The validated object when `response_model` is set. |
+| `tool_calls` | `tool`, `args` and `agent_id` for each call. |
+| `input_tokens`, `output_tokens`, `total_tokens` | Usage across all model calls of the run. |
+| `cost_usd` | Estimated cost, or `None` if the model has no known price. |
+| `follow_ups` | Suggested next questions. |
+| `model`, `agent_id` | Who produced it. |
+| `episodes_recalled` | Past episodes added to the prompt. |
+| `loop_iterations` | Iterations used by a refinement loop. |
+| `confidence` | Set by APEX synthesis; `None` for an ordinary run. |
+
+## Multi-turn conversations
+
+```python
+history = [{"role": "user", "content": "Name three pelicans."}]
+first = await run_agent(agent, history)
+
+history += first.messages
+history.append({"role": "user", "content": "Which is largest?"})
+second = await run_agent(agent, history)
+```
+
+[`ChatSession`](/chat/sessions) does this for you and stores it.
+
+## Streaming
+
+`run_agent` returns only when the run ends. To read events while it runs, start it as a task and drain the queue:
+
+```python
+import asyncio
+
+from deepcrew import EventType, run_agent
+
+queue: asyncio.Queue = asyncio.Queue()
+task = asyncio.create_task(run_agent(agent, messages, queue=queue))
+task.add_done_callback(lambda _: queue.put_nowait(None))
+
+while (event := await queue.get()) is not None:
+    if event.event is EventType.TEXT_DELTA:
+        print(event.data["chunk"], end="", flush=True)
+
+result = await task
+```
+
+## Cancelling
+
+Cancel the task. The model stream is closed, running tools are cancelled, a `CANCELLED` event is emitted and `asyncio.CancelledError` propagates.
+
+## Errors
+
+| Exception | When |
+|---|---|
+| `MaxTurnsError` | No final answer within `max_turns`. |
+| `GuardrailError` | The input was rejected, or the answer still failed after the retries. |
+| `OutputParseError` | The answer did not match `response_model` after one repair attempt. |
+| `CheckpointError` | Missing or already used `run_id`. |
+| Provider errors | Raised by LiteLLM after retries and fallbacks are spent. |
+
+A tool that raises does **not** fail the run: the model receives the error text and can recover.

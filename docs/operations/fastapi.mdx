@@ -1,6 +1,6 @@
 ---
-title: "FastAPI Integration"
-description: "One call turns any Agent/Orchestrator/WorkflowBuilder into an SSE endpoint."
+title: "FastAPI integration"
+description: "Expose an agent, orchestrator or workflow as a streaming HTTP endpoint."
 ---
 
 <Prompt description="Implement FastAPI Integration with an AI assistant" actions={["copy", "cursor"]}>
@@ -16,69 +16,90 @@ Please:
 My use case: [describe what you're building here]
 </Prompt>
 
-Ship a streaming endpoint in one call. Requires the `fastapi` extra: `pip install deepcrew-ai[fastapi]` — it is never imported unless you use it.
+```bash
+pip install deepcrew-ai[fastapi] uvicorn
+```
 
 ```python
 from fastapi import FastAPI
+
 from deepcrew import Agent, StreamPolicy
 from deepcrew.integrations.fastapi import create_stream_router
 
-agent = Agent(name="assistant", model="openai/gpt-4o")
+agent = Agent(name="assistant", model="openai/gpt-4o-mini")
 app = FastAPI()
-app.include_router(create_stream_router(agent, policy=StreamPolicy.chat()))
-# POST /chat streams Server-Sent Events; POST /chat/complete returns final JSON.
+app.include_router(
+    create_stream_router(
+        agent, path="/chat", policy=StreamPolicy.standard(), allow_policy_override=True
+    )
+)
 ```
-
-`create_stream_router` also accepts an `Orchestrator` or `WorkflowBuilder` as the target. The request body accepts `query`, optional `images`/`pdfs` (URLs or data URIs), and — if `allow_policy_override=True` — a per-request `policy` name.
-
-### create_stream_router() reference
-
-- **target*** (Agent | Orchestrator | WorkflowBuilder): Dispatch is by `isinstance` check. A bare `Agent` is wrapped with the same queue-plus-background-task pattern `Orchestrator` uses internally, so streaming behaves consistently across all three target types.
-
-- **path** (str = "/chat"): Route for the streaming endpoint. The non-streaming endpoint is always `f"{path}/complete"` — with the default, that's `/chat/complete`.
-
-- **policy** (StreamPolicy | None = None): Default applied to every request. Falls back to `StreamPolicy.chat()` if omitted — the router is opinionated toward "just the reply text" out of the box, not verbose by default.
-
-- **allow_policy_override** (bool = False): When True, the request body's `policy` field (one of the literal strings `"chat"`, `"standard"`, or `"verbose"`) overrides the router's default for that one request. An unrecognized policy name returns `422`. There is no way to send a fully custom `include`/`exclude` set over the wire — only the three preset names.
-
-### Request/response shapes
-
-      | Field | Type | Notes |
-
-        | `query` | str | Required. The text prompt. |
-
-        | `images` | list[str] = [] | Each a URL or `data:` URI, built into an `ImagePart` via `image()`. Local file paths are not accepted over HTTP — send bytes as a data URI instead. |
-
-        | `pdfs` | list[str] = [] | Same URL/data-URI-only rule, via `pdf()`. |
-
-        | `policy` | str | None | Only read when the router was created with `allow_policy_override=True`. |
-
-`POST {path}` streams `text/event-stream`: each `StreamEvent` serialized via its existing `to_sse()` method, followed by one final `event: done\ndata: {}\n\n` sentinel line appended by the router itself — this is separate from and always sent in addition to any `EventType.DONE` event your policy already lets through, so a client can rely on it unconditionally as the true end-of-stream marker regardless of policy. `POST {path}/complete` runs the same target non-streaming and returns the final result as JSON (a plain dict from `dataclasses.asdict()` on the `AgentResult`/`OrchestratorResult`/`WorkflowResult`).
-
-### Trying it with curl
 
 ```bash
-curl -N -X POST http://localhost:8000/chat \
-  -H "Content-Type: application/json" \
-  -d '{"query": "Explain quantum entanglement"}'
-
-curl -X POST http://localhost:8000/chat/complete \
-  -H "Content-Type: application/json" \
-  -d '{"query": "Explain quantum entanglement"}'
+curl -N -X POST http://localhost:8000/chat -H "Content-Type: application/json" -d '{"query": "Hello"}'
 ```
 
-### WorkflowBuilder and attachments
+## `create_stream_router`
 
-`WorkflowBuilder` has no `attachments` parameter anywhere in deepcrew — sending `images`/`pdfs` in a request to a router built over a `WorkflowBuilder` target returns `422` before anything runs, rather than silently dropping the attachments.
+| Argument | Default | What it does |
+|---|---|---|
+| `target` | required | `Agent`, `Orchestrator` or `WorkflowBuilder`. |
+| `path` | `/chat` | Streaming route. `{path}/complete` returns one JSON result. |
+| `policy` | `StreamPolicy.chat()` | Which events are sent. |
+| `allow_policy_override` | `False` | Let a request pick `chat`, `standard` or `verbose`. |
 
-### Common pitfalls
+## Request body
 
-- Validation happens before the stream starts, deliberately. Invalid attachments or an unrecognized policy name are checked and rejected with a clean `422` before the `StreamingResponse` begins sending headers — once a streaming response starts, an exception raised from inside the body generator can no longer become a clean HTTP error code, only a broken connection.
-- The default policy is `chat()`, not `verbose()`. If your endpoint seems to be missing tool-call events, check whether you passed a more permissive `policy=` or set `allow_policy_override=True`.
-- Only preset names are settable per-request. A custom `StreamPolicy(include=..., exclude=...)` can only be set as the router's fixed default at construction time — there's no JSON representation for it in the request body.
-- Images/PDFs must be URLs or data URIs over HTTP. Local filesystem paths that work fine when calling `image()`/`pdf()` directly in Python are meaningless to a remote client — encode as base64 data URIs instead.
+| Field | Meaning |
+|---|---|
+| `query` | The user's message. Required. |
+| `images`, `pdfs` | URLs or `data:` URIs. Workflows reject attachments. |
+| `policy` | Preset name, when overrides are allowed. |
 
-### See also
+<Warning>
+Any other string in `images` or `pdfs` is treated as a **file path on the server**: the file is read and sent to the model if it is an image or a PDF. Reject such values before they reach the router, for example with a middleware that allows only `https://` and `data:`.
+</Warning>
 
-- [StreamPolicy](/operations/streampolicy) — the presets and event-visibility model this router applies uniformly.
-- [Multimodal Input](/concepts/multimodal) — how `image()`/`pdf()` validate and encode the `images`/`pdfs` request fields.
+```python
+import json
+
+from fastapi import Request
+from fastapi.responses import JSONResponse
+
+
+@app.middleware("http")
+async def only_urls(request: Request, call_next):
+    if request.method == "POST":
+        try:
+            body = json.loads(await request.body() or b"{}")
+            sources = [*body.get("images", []), *body.get("pdfs", [])]
+        except (ValueError, TypeError, AttributeError):
+            sources = []
+        if not all(str(s).startswith(("https://", "data:")) for s in sources):
+            return JSONResponse({"detail": "Only https and data URLs"}, status_code=422)
+    return await call_next(request)
+```
+
+## Response
+
+The stream is Server-Sent Events, `event:` being the event type and `data:` JSON with `agent_id` and the event's data. A final `event: done` closes it. A client that disconnects cancels the run.
+
+`/complete` returns the result without its `messages`, which hold raw tool output.
+
+<Warning>
+The router has no authentication, rate limit or conversation memory: each request stands alone. Add authentication before exposing it, and use `verbose` only for trusted clients since it includes tool arguments and results. For stored conversations, write your own endpoint over [`ChatSession`](/chat/sessions).
+</Warning>
+
+## With chat sessions
+
+```python
+from fastapi.responses import StreamingResponse
+
+@app.post("/conversations/{conversation_id}/messages")
+async def send(conversation_id: str, body: dict):
+    async def events():
+        async for event in chat.stream(conversation_id, body["text"]):
+            yield event.to_sse()
+
+    return StreamingResponse(events(), media_type="text/event-stream")
+```

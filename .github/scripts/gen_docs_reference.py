@@ -23,22 +23,40 @@ SECTIONS = {
     "agents": (
         "Agents and runs",
         "Agent run_agent resume_agent AgentHooks tool ToolDef RetryPolicy FallbackChain "
-        "AgentResult get_tool_context ToolContext",
+        "AgentResult get_tool_context ToolContext fn_to_tool_def "
+        "Skill FunctionSkill skill SkillRegistry WebSearchSkill SummarizeSkill CodeExecutionSkill",
     ),
     "multi-agent": (
         "Multi-agent",
         "Orchestrator OrchestratorResult WorkflowBuilder WorkflowResult APEXSynthesizer "
-        "ApexConfig LoopConfig Verifier VerifierConfig SpawnRequest spawn_agent",
+        "ApexConfig ApexCitation LoopConfig LoopState run_agent_loop search_loop Verifier "
+        "VerifierConfig VerifierFeedback SpawnRequest spawn_agent make_spawn_tool ToolAllocator",
     ),
     "chat": (
         "Chat and context",
         "ChatSession Conversation ChatMessage ChatStore InMemoryChatStore SQLiteChatStore "
-        "PostgresChatStore MongoChatStore ContextManager ContextConfig",
+        "PostgresChatStore MongoChatStore ContextManager ContextConfig CompactionResult "
+        "CompactionStrategy OffloadToolResults ClearOldToolResults SummarizeHistory SlidingWindow",
     ),
     "models": (
         "Models and telemetry",
         "ModelInfo get_model_info list_models list_providers register_model count_tokens "
-        "estimate_cost RunTelemetry EventType StreamEvent StreamPolicy",
+        "estimate_cost RunTelemetry EventType StreamEvent StreamPolicy filter_stream "
+        "queue_to_stream make_error_event make_done_event",
+    ),
+    "memory-and-content": (
+        "Memory and message content",
+        "MemoryProvider InMemoryProvider FileMemoryProvider RedisMemoryProvider EpisodicMemory "
+        "Episode ProceduralMemory PlaybookEntry image pdf user_message extract_text "
+        "describe_attachments TextPart ImagePart DocumentPart",
+    ),
+    "operations": (
+        "Operations and errors",
+        "LoggingConfig configure_logging get_logger ObservabilityConfig create_stream_router "
+        "DeepCrewError MaxTurnsError GuardrailError OutputParseError ChatError "
+        "ConversationNotFoundError ArtifactError CheckpointError SandboxError KnowledgeError "
+        "ContentError ToolError MCPError SkillError RouterError WorkflowError LoopConvergedError "
+        "DeepCrewMemoryError",
     ),
     "artifacts-and-checkpoints": (
         "Artifacts and checkpoints",

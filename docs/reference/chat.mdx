@@ -190,3 +190,87 @@ neither, automatic compaction stays off. Compaction starts above
 ``target_ratio``. The latest ``keep_recent`` message groups are never
 summarised or dropped.
 ```
+
+## CompactionResult
+
+```python
+class CompactionResult(messages: list[Message], tokens_before: int, tokens_after: int, strategies: list[str] = <factory>, summary: str | None = None, summarized_count: int = 0, cost_usd: float | None = 0.0) -> None
+```
+
+```text
+The compacted messages and what was done to get them.
+```
+
+## CompactionStrategy
+
+```python
+class CompactionStrategy()
+```
+
+```text
+One way of making a conversation smaller.
+```
+
+```python
+async def apply(self, messages: list[Message], keep_recent: int, model: str) -> StrategyResult | None
+def tool_defs(self) -> list[ToolDef]
+```
+
+## OffloadToolResults
+
+```python
+class OffloadToolResults(max_chars: int = 8000, store: MemoryProvider | None = None) -> None
+```
+
+```text
+Move oversized tool results into a store, leaving a preview behind.
+
+The model gets a ``read_tool_result`` tool to page through the full text.
+```
+
+```python
+async def apply(self, messages: list[Message], keep_recent: int, model: str) -> StrategyResult | None
+def tool_defs(self) -> list[ToolDef]
+```
+
+## ClearOldToolResults
+
+```python
+class ClearOldToolResults()
+```
+
+```text
+Blank tool results older than the recent window; the calls stay visible.
+```
+
+```python
+async def apply(self, messages: list[Message], keep_recent: int, model: str) -> StrategyResult | None
+```
+
+## SummarizeHistory
+
+```python
+class SummarizeHistory(model: str | None = None, max_chars_per_message: int = 4000) -> None
+```
+
+```text
+Replace everything before the recent window with an LLM-written summary.
+```
+
+```python
+async def apply(self, messages: list[Message], keep_recent: int, model: str) -> StrategyResult | None
+```
+
+## SlidingWindow
+
+```python
+class SlidingWindow()
+```
+
+```text
+Last resort: drop everything before the recent window.
+```
+
+```python
+async def apply(self, messages: list[Message], keep_recent: int, model: str) -> StrategyResult | None
+```

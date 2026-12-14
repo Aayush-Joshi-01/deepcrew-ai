@@ -155,3 +155,48 @@ def chat(cls) -> StreamPolicy
 def standard(cls) -> StreamPolicy
 def verbose(cls) -> StreamPolicy
 ```
+
+## filter_stream
+
+```python
+filter_stream(stream: AsyncGenerator[StreamEvent, None], policy: StreamPolicy) -> AsyncGenerator[StreamEvent, None]
+```
+
+```text
+Yield only the events a :class:`StreamPolicy` allows.
+```
+
+## queue_to_stream
+
+```python
+queue_to_stream(queue: asyncio.Queue[StreamEvent | None], task: asyncio.Task[Any]) -> AsyncGenerator[StreamEvent, None]
+```
+
+```text
+Drain a StreamEvent queue until a sentinel ``None`` is received.
+
+Awaits the background task after the queue is exhausted so that any
+exception raised inside it propagates to the caller. If the consumer stops
+early (closes the generator or is cancelled), the task is cancelled too, so
+an abandoned stream never keeps spending tokens or running tools.
+```
+
+## make_error_event
+
+```python
+make_error_event(agent_id: str, message: str) -> StreamEvent
+```
+
+```text
+An ERROR event carrying a message.
+```
+
+## make_done_event
+
+```python
+make_done_event(agent_id: str = ) -> StreamEvent
+```
+
+```text
+A DONE event carrying the final text.
+```

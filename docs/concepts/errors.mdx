@@ -1,0 +1,39 @@
+---
+title: "Errors"
+description: "Every exception deepcrew raises and what to do about it."
+---
+
+All inherit from `DeepCrewError`, so one `except` catches the library's own failures.
+
+```python
+from deepcrew import DeepCrewError, MaxTurnsError, run_agent
+
+try:
+    result = await run_agent(agent, messages)
+except MaxTurnsError:
+    result = None  # raise max_turns, or simplify the task
+except DeepCrewError as error:
+    print("agent failed:", error)
+```
+
+| Exception | Raised when |
+|---|---|
+| `MaxTurnsError` | A run used `max_turns` without finishing. |
+| `GuardrailError` | A guardrail rejected. Has `stage`, `guardrail`, `feedback`. |
+| `OutputParseError` | The answer did not match `response_model`. Has `raw_text`. |
+| `ChatError` | An invalid chat operation or store setup. |
+| `ConversationNotFoundError` | Unknown conversation id. A `ChatError`. |
+| `ArtifactError` | Bad artifact id, or a replacement that does not match once. |
+| `CheckpointError` | Missing or duplicate run, or unsupported combination. |
+| `SandboxError` | A sandbox cannot start, or an operation is refused. |
+| `KnowledgeError` | A document cannot be read, or embeddings do not match. |
+| `ContentError` | Bad image or PDF. |
+| `ToolError` | Unknown tool. |
+| `MCPError` | An MCP server request failed. |
+| `SkillError` | A skill failed. |
+| `RouterError` | The orchestrator's router gave an unusable answer. |
+| `WorkflowError` | Invalid workflow: cycle, unknown node or template variable. |
+| `LoopConvergedError` | A loop's `stop_condition` fired. Has `result`; this is a successful stop. |
+| `DeepCrewMemoryError` | A memory backend failed. |
+
+Errors from model providers come from LiteLLM unchanged; configure [retries and fallbacks](/operations/retry) for transient ones.

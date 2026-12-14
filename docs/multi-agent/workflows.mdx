@@ -1,6 +1,6 @@
 ---
 title: "Workflows"
-description: "Agents arranged as an explicit graph."
+description: "Agents arranged as an explicit graph, with parallel levels and resumption."
 ---
 
 <Prompt description="Implement Workflows with an AI assistant" actions={["copy", "cursor"]}>
@@ -11,15 +11,21 @@ First confirm the import paths and signatures against the installed package vers
 My use case: [describe what you're building here]
 </Prompt>
 
+Use a workflow when you know the steps. Use an [Orchestrator](/multi-agent/orchestrator) when a model should decide.
+
 ```python
 from deepcrew import Agent, WorkflowBuilder
 
 model = "openai/gpt-4o-mini"
 workflow = (
     WorkflowBuilder()
-    .add_agent("research", Agent(name="r", model=model), task="Research {input}")
-    .add_agent("code", Agent(name="c", model=model), task="Write code for {input}")
-    .add_agent("report", Agent(name="w", model=model), task="Combine {research} and {code}")
+    .add_agent("research", Agent(name="r", model=model), task="Research: {input}")
+    .add_agent("code", Agent(name="c", model=model), task="Write code for: {input}")
+    .add_agent(
+        "report",
+        Agent(name="w", model=model),
+        task="Combine this research:\n{research}\n\nand this code:\n{code}",
+    )
     .then("research", "report")
     .then("code", "report")
 )
@@ -27,4 +33,53 @@ result = await workflow.run("a news scraper")
 print(result.final_output.text)
 ```
 
-Nodes that do not depend on each other run in parallel. `workflow.stream(...)` yields events. Pass `checkpointer=` and `run_id=` to [resume after a failure](/operations/checkpoints).
+`research` and `code` run in parallel; `report` waits for both.
+
+## Building
+
+| Method | What it does |
+|---|---|
+| `WorkflowBuilder(observability=None)` | Optional OpenTelemetry config. |
+| `add_agent(name, agent, task="{input}")` | Add a node. Names must be unique. |
+| `then(predecessor, successor)` | The successor runs after the predecessor. Both must already exist. |
+
+## Task templates
+
+A string is formatted with `{input}` (the text given to `run`) and `{node_name}` for each finished node. To show a literal brace, double it. A function receives the same values as a dict:
+
+```python
+def review_task(values: dict) -> str:
+    draft = values["draft"]
+    return f"Shorten this:\n{draft}" if len(draft) > 500 else f"Check this:\n{draft}"
+
+
+workflow.add_agent("review", reviewer, task=review_task).then("draft", "review")
+```
+
+Referring to a node without a `then` edge raises `WorkflowError`, as do cycles and empty workflows.
+
+## Running
+
+| Method | Returns |
+|---|---|
+| `await run(input, checkpointer=None, run_id=None)` | `WorkflowResult` |
+| `stream(input, policy=None, checkpointer=None, run_id=None)` | Async stream of events |
+
+`WorkflowResult` has `outputs` (node name to `AgentResult`), `final_output`, `total_input_tokens`, `total_output_tokens` and `total_tokens`. `final_output` is the node nothing depends on; with several, the one added last.
+
+`run` raises if a node fails. `stream` emits an `ERROR` event and stops. It also emits `STEP_START` and `STEP_DONE` with `node`.
+
+## Resuming
+
+```python
+from deepcrew import SQLiteCheckpointer
+
+checkpointer = SQLiteCheckpointer("runs.db")
+await workflow.run("a news scraper", checkpointer=checkpointer, run_id="job-7")
+```
+
+Calling it again with the same `run_id` and input returns finished nodes' saved answers and continues the interrupted one. A different input raises `CheckpointError`.
+
+## Limits
+
+Each node starts a fresh conversation from its task. There are no conditional edges or cycles; for iteration use a [refinement loop](/multi-agent/looping) inside a node, though not together with checkpoints.

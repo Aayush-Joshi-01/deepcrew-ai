@@ -270,3 +270,131 @@ Identifies the tool call currently executing and where its events go.
 ```python
 def emit(self, data: dict[str, Any], event: EventType = <EventType.TOOL_PROGRESS: tool_progress>) -> None
 ```
+
+## fn_to_tool_def
+
+```python
+fn_to_tool_def(fn: Callable) -> ToolDef
+```
+
+```text
+Convert a Python function (optionally decorated with @tool) to a ToolDef.
+
+Generates a JSON Schema for the function parameters from type hints.
+Supports: str, int, float, bool, list, dict, Optional, Union, Literal, None.
+```
+
+## Skill
+
+```python
+class Skill()
+```
+
+```text
+A higher-level reusable capability bundle that surfaces to the LLM as a tool.
+
+Skills differ from atomic @tool functions in that their execute() method can
+contain multi-step logic, call other agents, or run sub-workflows.
+```
+
+```python
+async def execute(self, **kwargs: Any) -> str
+def to_tool_def(self) -> ToolDef
+```
+
+## FunctionSkill
+
+```python
+class FunctionSkill(_fn: Callable[..., Any], _name: str, _description: str, _parameters: dict[str, Any]) -> None
+```
+
+```text
+A Skill created from a plain async function via the @skill decorator.
+```
+
+```python
+async def execute(self, **kwargs: Any) -> str
+```
+
+## skill
+
+```python
+skill(fn: Callable[..., Any] | None = None, *, name: str | None = None, description: str | None = None) -> Any
+```
+
+```text
+Decorator that wraps an async function into a Skill instance.
+
+Usage::
+
+    @skill
+    async def my_skill(query: str) -> str:
+        return f"Result for {query}"
+
+    @skill(name="custom_name", description="Does X")
+    async def my_skill(query: str) -> str:
+        ...
+```
+
+## SkillRegistry
+
+```python
+class SkillRegistry()
+```
+
+```text
+Class-level registry for named skills.
+```
+
+```python
+def register(cls, skill: Skill) -> None
+def get(cls, name: str) -> Skill | None
+def list_all(cls) -> list[Skill]
+def clear(cls) -> None
+```
+
+## WebSearchSkill
+
+```python
+class WebSearchSkill()
+```
+
+```text
+Search the web using DuckDuckGo Instant Answer API.
+```
+
+```python
+async def execute(self, query: str, max_results: int = 5, **_: Any) -> str
+```
+
+## SummarizeSkill
+
+```python
+class SummarizeSkill(model: str = openai/gpt-4o-mini) -> None
+```
+
+```text
+Summarize a block of text using an LLM.
+```
+
+```python
+async def execute(self, text: str, max_words: int = 200, **_: Any) -> str
+```
+
+## CodeExecutionSkill
+
+```python
+class CodeExecutionSkill(timeout: float = 10.0, *, sandbox: Sandbox | None = None) -> None
+```
+
+```text
+Execute Python code and return stdout/stderr.
+
+Without a ``sandbox`` the code runs in a subprocess on this machine, which
+is not a security boundary. Pass a ``DockerSandbox`` or ``E2BSandbox`` to
+isolate it.
+```
+
+```python
+async def execute(self, code: str, language: str = python, **_: Any) -> str
+```

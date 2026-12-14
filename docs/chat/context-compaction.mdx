@@ -1,6 +1,6 @@
 ---
 title: "Context compaction"
-description: "Keep long conversations inside the model's window."
+description: "Keep long runs and conversations inside the model's context window."
 ---
 
 <Prompt description="Implement Context compaction with an AI assistant" actions={["copy", "cursor"]}>
@@ -14,17 +14,84 @@ My use case: [describe what you're building here]
 ```python
 from deepcrew import Agent, ContextConfig, ContextManager
 
-manager = ContextManager(ContextConfig(trigger_ratio=0.8, target_ratio=0.6, keep_recent=6))
-agent = Agent(name="a", model="openai/gpt-4o", context=manager)
+manager = ContextManager(
+    ContextConfig(
+        trigger_ratio=0.75,
+        target_ratio=0.5,
+        keep_recent=8,
+        summary_model="openai/gpt-4o-mini",
+    )
+)
+agent = Agent(name="researcher", model="openai/gpt-4o", context=manager)
 ```
 
-Before a model call that would come close to the window, these run cheapest first until the history fits:
+Before each model call the history is measured. Past the trigger, strategies run in order until it is under the target. Your stored history is never rewritten; only what is sent to the model changes.
 
-1. Move large tool results out of context; the model can read them back.
-2. Clear old tool results.
-3. Summarise older messages.
-4. As a last resort, drop them.
+## `ContextConfig`
 
-A tool call is never separated from its result, and your full history is left as it was. `COMPACTION_START` and `COMPACTION_DONE` report token counts. `await manager.compact(messages, model)` runs it on demand without dropping history.
+| Attribute | Default | What it does |
+|---|---|---|
+| `max_context_tokens` | model's window | Override the window, or set it for unknown models. With neither, automatic compaction is off. |
+| `reserve_output_tokens` | model's max output, capped at a quarter of the window | Room kept for the answer. |
+| `trigger_ratio` | `0.8` | Compact when input passes this share of the available space. |
+| `target_ratio` | `0.6` | Stop once below this share. |
+| `keep_recent` | `6` | Latest message groups never summarised or dropped. |
+| `summary_model` | agent's model | Model that writes summaries. |
 
-<Note>Moved tool results are kept in memory by default, so they do not survive a restart.</Note>
+A *group* is one message, or an assistant message with tool calls together with its results. They are never separated. System messages are always kept.
+
+## Strategies
+
+| Order | Class | What it does |
+|---|---|---|
+| 1 | `OffloadToolResults(max_chars=8000, store=None)` | Keeps a preview of a large tool result and stores the rest. The model gets `read_tool_result` to page through it. |
+| 2 | `ClearOldToolResults()` | Blanks tool results older than the recent window. |
+| 3 | `SummarizeHistory(model=None, max_chars_per_message=4000)` | Replaces older messages with a written summary. |
+| 4 | `SlidingWindow()` | Last resort: drops older messages. |
+
+Choose or reorder them:
+
+```python
+from deepcrew import ContextManager, OffloadToolResults, RedisMemoryProvider, SummarizeHistory
+
+manager = ContextManager(
+    strategies=[
+        OffloadToolResults(max_chars=4000, store=RedisMemoryProvider()),
+        SummarizeHistory("openai/gpt-4o-mini"),
+    ]
+)
+```
+
+By default offloaded results are kept in memory and are lost on restart; pass a persistent `store` for checkpointed or long-lived runs.
+
+## Writing a strategy
+
+Subclass `CompactionStrategy`, set `name`, and implement `apply(messages, keep_recent, model)` returning a `StrategyResult(messages)` or `None`. Set `drops_history = True` if it discards information, and override `tool_defs()` if the model needs a tool.
+
+## Manual use
+
+```python
+from deepcrew import ContextManager
+
+result = await ContextManager().compact(history, "openai/gpt-4o")
+print(result.tokens_before, result.tokens_after, result.strategies)
+history = result.messages
+```
+
+| Method | What it does |
+|---|---|
+| `await prepare(messages, model, tools=None)` | Compact only if close to the limit. |
+| `await compact(messages, model, tools=None, allow_drop=False)` | Compact now; drops history only with `allow_drop=True`. |
+| `budget(model)` | Tokens available for input, or `None`. |
+
+`CompactionResult` has `messages`, `tokens_before`, `tokens_after`, `strategies`, `summary`, `summarized_count`, `cost_usd` and `changed`.
+
+## When the provider says "too long"
+
+If a provider rejects a request as too long, the run compacts including history drop, and retries once.
+
+## Events
+
+`COMPACTION_START` (`tokens`, `budget`), `COMPACTION_DONE` (`tokens_before`, `tokens_after`, `strategies`), and a `USAGE` event for the summary call.
+
+A strategy that fails, for instance when the summary call errors, is skipped and the next one applies.

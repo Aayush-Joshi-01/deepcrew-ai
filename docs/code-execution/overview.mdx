@@ -12,49 +12,94 @@ My use case: [describe what you're building here]
 </Prompt>
 
 ```python
-from deepcrew import Agent, AgentHooks, CodeExecutionConfig
+from deepcrew import Agent, AgentHooks, CodeExecutionConfig, run_agent
 
 
-async def approve(tool: str, args: dict) -> bool:
-    return input(f"Run {tool}? [y/N] ") == "y"
+async def approve(tool_name: str, args: dict) -> bool:
+    return input(f"Run {tool_name}? [y/N] ") == "y"
 
 
 agent = Agent(
     name="coder",
     model="openai/gpt-4o",
-    code_execution=CodeExecutionConfig(),  # Docker
+    code_execution=CodeExecutionConfig(),
     hooks=AgentHooks(approve_tool=approve),
 )
+result = await run_agent(agent, [{"role": "user", "content": "What is the 30th prime?"}])
 ```
 
-The model gets `run_python`, `run_command`, `install_packages`, `write_file`, `read_file` and `list_files`. Output streams as `SANDBOX_START`, `SANDBOX_OUTPUT` and `SANDBOX_EXIT`.
+The default sandbox is Docker, so Docker must be running.
 
-## Modes
+## Tools the model receives
 
-| Sandbox | Isolation | Needs |
+| Tool | Arguments | What it does |
 |---|---|---|
-| `DockerSandbox` (default) | Container: no network, non-root, read-only root, capped memory, CPU and processes | A running Docker daemon |
-| `E2BSandbox` | Hosted virtual machine, no internet by default | `pip install deepcrew-ai[e2b]` and `E2B_API_KEY` |
-| `LocalSandbox` | **None** | `allow_unsafe=True` |
+| `run_python` | `code` | Run Python and return the output. |
+| `run_command` | `command` | Run a shell command in the workspace. |
+| `install_packages` | `packages` | `pip install`. Needs network access. |
+| `write_file` | `path`, `content` | Create or replace a file. |
+| `read_file` | `path` | Read a text file. |
+| `list_files` | `path` (default `.`) | List a folder; folders end with `/`. |
 
-A sandbox that cannot provide its isolation raises `SandboxError`. It never falls back to a weaker one.
+Paths are relative to the workspace; absolute paths and `..` are refused. Output is cut at `max_output_chars`.
 
-<Warning>
-`LocalSandbox` runs code with your user's permissions. Use it only for code you trust.
-</Warning>
+## `CodeExecutionConfig`
 
-Installing packages needs network access: `DockerSandbox(network=True)`.
+| Attribute | Default | What it does |
+|---|---|---|
+| `factory` | `DockerSandbox` | Called to create a sandbox when needed. |
+| `sandbox` | `None` | Use this existing sandbox. The agent never closes it. |
+| `manager` | `None` | Keep one sandbox per `session_key` between runs. |
+| `session_key` | `"default"` | The key for `manager`. `ChatSession` sets it to the conversation id. |
 
 ## Lifetime
 
+<Tabs>
+  <Tab title="Per run">
+    A new sandbox each run, created only if a tool is used and closed at the end. Files do not survive.
+
+    ```python
+    CodeExecutionConfig()
+    CodeExecutionConfig(factory=lambda: DockerSandbox(network=True, timeout=120))
+    ```
+  </Tab>
+  <Tab title="Your own">
+    You create and close it, so files persist across runs.
+
+    ```python
+    async with DockerSandbox() as sandbox:
+        agent = Agent(name="c", model=MODEL, code_execution=CodeExecutionConfig(sandbox=sandbox))
+        await run_agent(agent, messages)
+        print(await sandbox.list_files())
+    ```
+  </Tab>
+  <Tab title="Per conversation">
+    ```python
+    from deepcrew import ChatSession, CodeExecutionConfig, DockerSandbox, SandboxManager
+
+    async with SandboxManager(DockerSandbox, idle_timeout=900) as manager:
+        agent = Agent(name="c", model=MODEL, code_execution=CodeExecutionConfig(manager=manager))
+        chat = ChatSession(agent)
+    ```
+  </Tab>
+</Tabs>
+
+`SandboxManager(factory, idle_timeout=900.0)` closes sandboxes idle for longer than the timeout and offers `close(key)`, `reap()`, `close_all()` and the `use(key)` context manager.
+
+## Events
+
+| Event | Data |
+|---|---|
+| `SANDBOX_START` | `sandbox`, `command` |
+| `SANDBOX_OUTPUT` | `stream` (`stdout` or `stderr`), `chunk` |
+| `SANDBOX_EXIT` | `exit_code`, `timed_out`, `duration_ms` |
+
 ```python
-from deepcrew import DockerSandbox, SandboxManager
+from deepcrew import EventType
 
-CodeExecutionConfig()                              # new sandbox per run
-CodeExecutionConfig(sandbox=DockerSandbox.attach("my-container"))  # yours, never closed
-
-async with SandboxManager(DockerSandbox, idle_timeout=900) as manager:
-    CodeExecutionConfig(manager=manager)           # one per conversation
+async for event in chat.stream(conversation.id, "Run the tests"):
+    if event.event is EventType.SANDBOX_OUTPUT:
+        print(event.data["chunk"], end="")
 ```
 
-With a per-run sandbox, files are gone when the run ends, including when a [checkpointed run](/operations/checkpoints) is resumed.
+See [Sandboxes](/code-execution/sandboxes) for the isolation options and using a sandbox directly.

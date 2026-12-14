@@ -1,6 +1,6 @@
 ---
 title: "Guardrails"
-description: "Check what goes into an agent and what comes out of it."
+description: "Check requests and answers against rules, with retry and feedback."
 ---
 
 <Prompt description="Implement Guardrails with an AI assistant" actions={["copy", "cursor"]}>
@@ -11,32 +11,90 @@ First confirm the import paths and signatures against the installed package vers
 My use case: [describe what you're building here]
 </Prompt>
 
+Guardrails check what goes into an agent and what comes out.
+
 ```python
-from deepcrew import Agent, FunctionGuardrail, Guardrails, LLMGuardrail
+from deepcrew import (
+    Agent,
+    FunctionGuardrail,
+    GuardrailError,
+    Guardrails,
+    LLMGuardrail,
+    run_agent,
+)
 
 
 def no_emails(text: str) -> bool | str:
-    return "Remove email addresses." if "@" in text else True
+    return "Remove all email addresses." if "@" in text else True
 
 
 agent = Agent(
     name="support",
     model="openai/gpt-4o-mini",
     guardrails=Guardrails(
-        input=[LLMGuardrail("The request is about our product.")],
+        input=[LLMGuardrail("The request is about our product.", name="on_topic")],
         output=[FunctionGuardrail(no_emails)],
         max_retries=2,
     ),
 )
+
+try:
+    result = await run_agent(agent, messages)
+except GuardrailError as error:
+    print(error.stage, error.guardrail, error.feedback)
 ```
 
-- A rejected **input** raises `GuardrailError` before the model is called.
-- A rejected **answer** goes back to the model with the feedback, up to `max_retries` times, then raises.
-- A function returns `True` or `None` to pass, `False` or a feedback string to fail.
-- `LLMGuardrail` fails closed: if the check cannot run, the text is rejected.
+## `Guardrails`
+
+| Attribute | Default | What it does |
+|---|---|---|
+| `input` | `[]` | Rules on the latest user message, checked before the model is called. A failure raises at once. |
+| `output` | `[]` | Rules on the final answer. |
+| `max_retries` | `2` | Times a rejected answer is sent back with the feedback before raising. |
+
+Rules run in order and stop at the first failure.
+
+## `FunctionGuardrail(function, name="")`
+
+The function takes the text and may be async. It returns:
+
+| Value | Meaning |
+|---|---|
+| `True` or `None` | Pass |
+| `False` | Fail with a default message |
+| a string | Fail; the string is the feedback the model sees |
+| `GuardrailResult(passed, feedback)` | Explicit result |
+
+The name defaults to the function's name.
+
+## `LLMGuardrail(rule, model=None, name="llm_guardrail")`
+
+`rule` is plain language. `model` defaults to the agent's model; a small, cheap one is usually enough. It **fails closed**: if the call fails or the reply is not clear, the text is rejected.
+
+## Your own rule
+
+```python
+from deepcrew import Guardrail, GuardrailResult
+
+
+class MaxLength(Guardrail):
+    name = "max_length"
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+
+    async def check(self, text: str, model: str) -> GuardrailResult:
+        if len(text) <= self.limit:
+            return GuardrailResult(True)
+        return GuardrailResult(False, f"Answer in under {self.limit} characters.")
+```
+
+## Events and streaming
+
+`GUARDRAIL_FAILED` carries `stage`, `guardrail`, `feedback` and `will_retry`.
 
 <Warning>
-When streaming, a rejected answer has already been sent. On `GUARDRAIL_FAILED`, discard that attempt's text.
+A rejected answer has already been streamed. On `GUARDRAIL_FAILED`, discard the text of that attempt. `ChatSession` does not save rejected attempts, and they are not in `AgentResult.messages`.
 </Warning>
 
-<Note>Calls made by `LLMGuardrail` are not counted in `AgentResult.cost_usd`.</Note>
+Model calls made by `LLMGuardrail` are not counted in `cost_usd`.

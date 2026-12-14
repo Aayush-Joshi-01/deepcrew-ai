@@ -1,6 +1,6 @@
 ---
 title: "Quickstart"
-description: "Install deepcrew and run your first agent with a tool."
+description: "Install deepcrew, run an agent with a tool, stream it and hold a conversation."
 ---
 
 <Steps>
@@ -8,11 +8,12 @@ description: "Install deepcrew and run your first agent with a tool."
     ```bash
     pip install deepcrew-ai
     ```
+    Python 3.11 or newer.
   </Step>
   <Step title="Set an API key">
-    Set the variable for your provider, for example `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`.
+    Set the variable for your provider, for example `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`. See [Models](/concepts/models).
   </Step>
-  <Step title="Run an agent">
+  <Step title="Run an agent with a tool">
     ```python
     import asyncio
 
@@ -29,6 +30,27 @@ description: "Install deepcrew and run your first agent with a tool."
         agent = Agent(name="assistant", model="openai/gpt-4o-mini", tools=[add])
         result = await run_agent(agent, [{"role": "user", "content": "What is 19 + 23?"}])
         print(result.text)
+        print(result.input_tokens, result.output_tokens, result.cost_usd)
+
+
+    asyncio.run(main())
+    ```
+  </Step>
+  <Step title="Hold a streaming conversation">
+    ```python
+    import asyncio
+
+    from deepcrew import Agent, ChatSession, EventType, SQLiteChatStore
+
+
+    async def main() -> None:
+        agent = Agent(name="assistant", model="openai/gpt-4o-mini")
+        chat = ChatSession(agent, SQLiteChatStore("chat.db"))
+        conversation = await chat.create()
+        while question := input("\nyou> "):
+            async for event in chat.stream(conversation.id, question):
+                if event.event is EventType.TEXT_DELTA:
+                    print(event.data["chunk"], end="", flush=True)
 
 
     asyncio.run(main())
@@ -36,11 +58,13 @@ description: "Install deepcrew and run your first agent with a tool."
   </Step>
 </Steps>
 
-## Next
+## Where next
 
 <Columns cols={2}>
-  <Card title="Agents" href="/concepts/agents">What an agent is made of.</Card>
-  <Card title="Chat sessions" href="/chat/sessions">Stored, multi-turn conversations.</Card>
-  <Card title="Code execution" href="/code-execution/overview">Let an agent run code in a sandbox.</Card>
-  <Card title="Multi-agent" href="/multi-agent/orchestrator">Route and combine several agents.</Card>
+  <Card title="Agents" href="/concepts/agents">Every attribute of an agent.</Card>
+  <Card title="Running agents" href="/concepts/running-agents">Arguments, results and errors.</Card>
+  <Card title="Chat sessions" href="/chat/sessions">Branching, export and stores.</Card>
+  <Card title="Code execution" href="/code-execution/overview">Let an agent run code safely.</Card>
+  <Card title="Knowledge" href="/concepts/knowledge">Answer from your documents.</Card>
+  <Card title="Multi-agent" href="/multi-agent/orchestrator">Route and combine agents.</Card>
 </Columns>

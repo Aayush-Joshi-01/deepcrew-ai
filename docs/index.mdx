@@ -3,62 +3,45 @@ title: "Introduction"
 description: "Multi-agent AI library for Python, on any model LiteLLM supports."
 ---
 
+deepcrew is an async Python library for building agents: a single assistant with tools, a chat application with stored conversations and code execution, or several agents working together.
+
+<Columns cols={2}>
+  <Card title="Quickstart" href="/quickstart">Install and run your first agent.</Card>
+  <Card title="Agents" href="/concepts/agents">The object everything is built on.</Card>
+  <Card title="Chat sessions" href="/chat/sessions">Stored conversations with compaction and artifacts.</Card>
+  <Card title="Code execution" href="/code-execution/overview">Sandboxes for agents that write and run code.</Card>
+</Columns>
+
 ## Install
 
 ```bash
 pip install deepcrew-ai
-# optional extras
-pip install deepcrew-ai[knowledge]  # PDF and Word loaders
-pip install deepcrew-ai[e2b]        # hosted sandboxes
-pip install deepcrew-ai[postgres]   # or [mongo], for chat history
-pip install deepcrew-ai[fastapi]   # SSE streaming endpoint
-pip install deepcrew-ai[redis]     # Redis-backed memory
-pip install deepcrew-ai[otel]      # OpenTelemetry tracing
-pip install deepcrew-ai[log]       # coloured logging via rich (plain ANSI fallback without it)
 ```
 
-Set the API key env var for whichever provider(s) you use: `OPENAI_API_KEY`,
-`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, etc. The `model` string on each `Agent` determines the
-provider, e.g. `"openai/gpt-4o"`, `"anthropic/claude-opus-4-8"`, `"ollama/llama3.2"` (local).
+| Extra | Adds |
+|---|---|
+| `postgres`, `mongo` | [Chat stores](/chat/stores) |
+| `redis` | [Redis memory](/chat/redis-memory) |
+| `e2b` | [Hosted sandboxes](/code-execution/sandboxes) |
+| `knowledge` | PDF and Word [documents](/concepts/knowledge) |
+| `fastapi` | [HTTP streaming](/operations/fastapi) |
+| `otel` | [Tracing](/operations/observability) |
+| `log` | Coloured [logs](/operations/logging) |
 
-## Quick start
-
-```python
-from deepcrew import Agent, run_agent
-
-agent = Agent(name="assistant", model="openai/gpt-4o", system_prompt="You are helpful.")
-result = await run_agent(agent, [{"role": "user", "content": "Hello!"}])
-print(result.text)
+```bash
+pip install "deepcrew-ai[postgres,knowledge,fastapi]"
 ```
 
-<Columns cols={2}>
-  <Card title="Quickstart" href="/quickstart">Install and run your first agent.</Card>
-  <Card title="Chat sessions" href="/chat/sessions">Stored conversations with compaction and artifacts.</Card>
-  <Card title="Code execution" href="/code-execution/overview">Sandboxes for agents that write and run code.</Card>
-  <Card title="Knowledge" href="/concepts/knowledge">Cited answers from your documents.</Card>
-</Columns>
+## How the pieces fit
 
-## Core building blocks
+| You want | Use |
+|---|---|
+| One agent answering with tools | [`Agent` and `run_agent`](/concepts/running-agents) |
+| A multi-turn chat you store | [`ChatSession`](/chat/sessions) |
+| A model to choose among specialists | [`Orchestrator`](/multi-agent/orchestrator) |
+| A fixed pipeline of steps | [`WorkflowBuilder`](/multi-agent/workflows) |
+| Better answers by grading and retrying | [`LoopConfig`](/multi-agent/looping) |
 
-- **`Agent`** — model, system prompt, tools, memory, hooks, optional `response_model`.
-- **`run_agent()`** — the agentic loop: stream → buffer tool calls → execute in parallel → repeat.
-- **`Orchestrator`** — NIA (Navigator & Intelligence Allocator), an LLM router, picks a single
-  agent or fans out to several in parallel, then `APEXSynthesizer` (APEX, Assembly & Precision
-  Executor) merges parallel results with confidence scoring and optional citations.
-- **`WorkflowBuilder`** — an explicit DAG of agents; independent nodes at the same level run in
-  parallel automatically.
-- **`LoopConfig`** — an outer refinement loop: a `Verifier` scores each iteration and drives
-  targeted refinement, with optional adaptive early-stop and self-consistency branching.
-- **Bounded agent spawning** — `Orchestrator(enable_spawn=True)` lets agents dynamically spawn
-  sub-agents mid-run via a `spawn_agent` meta-tool, hard-capped by `max_spawn_depth`.
-- **`MemoryProvider`** — pluggable context store (`InMemoryProvider`, `FileMemoryProvider`,
-  `RedisMemoryProvider`), auto-injected into each LLM call.
-- **`ProceduralMemory`** — a durable, evolving playbook of strategies curated by a verifier loop and
-  read back into later runs (optional LLM `reflect_model`).
-- **`EpisodicMemory`** — a durable log of past runs; relevant episodes are recalled before each new
-  run and the outcome recorded after (`Agent(episodic_memory=...)`).
-- **`configure_logging()` / `get_logger()`** — opt-in structured logging (dev/prod/verbose/quiet
-  profiles, JSON output); `get_logger` is public for your own components.
-- **MCP tools** — `StdioMCP`, `SSEMCP`, `HTTPMCP`, `MCPManager` for attaching MCP servers.
-- **`StreamEvent`/`StreamPolicy`** — every consequential action streams as an event; `StreamPolicy`
-  controls which event types a given consumer sees (`chat()`, `standard()`, `verbose()`, custom).
+Abilities such as [code execution](/code-execution/overview), [artifacts](/chat/artifacts), [knowledge](/concepts/knowledge), [planning](/concepts/planning), [guardrails](/concepts/guardrails) and [memory](/chat/memory) are attributes of `Agent`, off until you set them. Everything that happens is reported as [events](/operations/events).
+
+The library is licensed AGPL-3.0-or-later from 0.7.0; earlier versions are MIT.

@@ -1,6 +1,6 @@
 ---
 title: "Planning"
-description: "A to-do list the model keeps while it works."
+description: "A to-do list the model keeps and your UI can show."
 ---
 
 <Prompt description="Implement Planning with an AI assistant" actions={["copy", "cursor"]}>
@@ -14,9 +14,39 @@ My use case: [describe what you're building here]
 ```python
 from deepcrew import Agent, PlanningConfig
 
-agent = Agent(name="builder", model="openai/gpt-4o", planning=PlanningConfig(upfront=True))
+agent = Agent(
+    name="builder",
+    model="openai/gpt-4o",
+    planning=PlanningConfig(upfront=True, model="openai/gpt-4o-mini"),
+)
 ```
 
-The model gets an `update_plan` tool. Every change emits `PLAN_UPDATED` with `steps`, a list of `{content, status}` where status is `pending`, `in_progress` or `completed`.
+## `PlanningConfig`
 
-`upfront=True` drafts the plan with one extra model call before the run. If that call fails, the run continues without it. Its cost is not counted in `AgentResult.cost_usd`.
+| Attribute | Default | What it does |
+|---|---|---|
+| `upfront` | `False` | Draft the plan with one extra model call before the run. |
+| `model` | agent's model | Model for that draft. |
+
+## The `update_plan` tool
+
+The model receives a tool that takes `steps`, a list of items with `content` and `status`, and always sends the whole list. Status is `pending`, `in_progress` or `completed`. At most 20 steps are kept.
+
+## Showing the plan
+
+```python
+from deepcrew import EventType
+
+MARKS = {"pending": " ", "in_progress": "~", "completed": "x"}
+
+async for event in chat.stream(conversation.id, "Build a CSV cleaner and test it"):
+    if event.event is EventType.PLAN_UPDATED:
+        for step in event.data["steps"]:
+            print(f"[{MARKS[step['status']]}] {step['content']}")
+```
+
+## Behaviour
+
+- Without `upfront`, the model decides whether the task needs a plan.
+- If the upfront call fails, the run continues without a plan. A single simple step gives no plan.
+- The upfront call is not counted in `cost_usd`.

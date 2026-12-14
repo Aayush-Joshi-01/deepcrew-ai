@@ -1,0 +1,99 @@
+---
+title: "Sandboxes"
+description: "Docker, E2B and local sandboxes: options, limits, isolation and direct use."
+---
+
+| Sandbox | Isolation | Needs |
+|---|---|---|
+| `DockerSandbox` | Locked-down container | A running Docker daemon |
+| `E2BSandbox` | Hosted virtual machine | `pip install deepcrew-ai[e2b]` and `E2B_API_KEY` |
+| `LocalSandbox` | **None** | `allow_unsafe=True` |
+
+A sandbox that cannot provide its isolation raises `SandboxError`. It never falls back to a weaker one.
+
+## Common options
+
+| Option | Default | What it does |
+|---|---|---|
+| `timeout` | `60.0` | Seconds per command before it is killed. |
+| `max_output_chars` | `30000` | Output kept per stream; the rest is marked truncated. |
+
+## DockerSandbox
+
+```python
+from deepcrew import DockerLimits, DockerSandbox
+
+sandbox = DockerSandbox(
+    image="python:3.12-slim",
+    network=False,
+    limits=DockerLimits(memory="1g", cpus=2.0, pids=256),
+    timeout=120,
+)
+```
+
+| Argument | Default | What it does |
+|---|---|---|
+| `image` | `python:3.12-slim` | Any image with `sh`, `python` and `timeout`. |
+| `network` | `False` | Allow outbound network access. Required for `install`. |
+| `limits` | `DockerLimits()` | `memory="512m"`, `cpus=1.0`, `pids=128`, `user="1000:1000"`. |
+
+By default the container has no network, runs as a non-root user with a read-only root filesystem, all capabilities dropped and no new privileges. It has its own workspace volume and mounts nothing from the host. Closing it removes container and volume.
+
+`DockerSandbox.attach("my-container")` uses a running container you manage and leaves it in place.
+
+## E2BSandbox
+
+```python
+from deepcrew import E2BSandbox
+
+sandbox = E2BSandbox(template=None, network=True, lifetime=1800)
+```
+
+| Argument | Default | What it does |
+|---|---|---|
+| `api_key` | `E2B_API_KEY` | Credential. |
+| `template` | E2B default | Machine template. |
+| `network` | `False` | Internet access; required for `install`. |
+| `lifetime` | `900` | Seconds before E2B removes the machine itself. |
+
+`sandbox.sandbox_id` identifies it; `E2BSandbox.attach(sandbox_id)` reconnects and leaves it running on close.
+
+## LocalSandbox
+
+```python
+from deepcrew import LocalSandbox
+
+sandbox = LocalSandbox(allow_unsafe=True, root="./workspace")
+```
+
+<Warning>
+This is not a security boundary. Code can read and change anything your user account can, including over the network. Use it only for code you trust.
+</Warning>
+
+It creates a virtual environment in `root` (or a temporary folder that is deleted on close) and passes only a few host environment variables, so API keys are not inherited.
+
+## Using a sandbox directly
+
+```python
+async with DockerSandbox() as sandbox:
+    await sandbox.write_file("data.csv", "a,b\n1,2\n")
+    result = await sandbox.run_python("print(open('data.csv').read())")
+    print(result.stdout, result.exit_code, result.ok)
+
+    await sandbox.exec("ls -la", on_output=lambda stream, text: print(text, end=""))
+```
+
+| Method | What it does |
+|---|---|
+| `await start()` / `await close()` | Or use `async with`. Most methods start it for you. |
+| `await run_python(code, timeout=None, on_output=None)` | Run Python source. |
+| `await exec(command, timeout=None, on_output=None)` | Run a shell command. |
+| `await install(packages, on_output=None)` | pip install; options starting with `-` are refused. |
+| `await write_file(path, content)` / `await read_file(path)` | Text files. |
+| `await list_files(path=".")` | Sorted names. |
+
+`ExecResult` has `stdout`, `stderr`, `exit_code`, `timed_out`, `ok` and `render()`.
+
+## Your own sandbox
+
+Subclass `Sandbox`, set `kind`, and implement `_start`, `_close`, `_exec`, `_run_python`, `_install`, `_write_file`, `_read_file` and `_list_files`. The base class handles start-up, path checks and package checks.
