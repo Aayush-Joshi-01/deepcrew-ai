@@ -7,12 +7,15 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [0.7.1] — 2026-12-15 — FastAPI security fix
 
 ### Security
 - The FastAPI router read any `images`/`pdfs` string that was not a URL as a file path on the
   server, so a client could send local images and PDFs to the model. Only `http(s)` and `data:`
   URLs are now accepted. Affects `create_stream_router` in 0.7.0 and earlier.
+
+### Changed
+- The documentation now explains every feature with examples and all of its options.
 
 ---
 

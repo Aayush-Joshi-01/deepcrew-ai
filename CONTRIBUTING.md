@@ -20,7 +20,7 @@ approach before you invest the time.
 You need Python 3.11+.
 
 ```bash
-git clone https://github.com/<your-username>/deepcrew-ai.git
+git clone https://github.com/Aayush-Joshi-01/deepcrew-ai.git
 cd deepcrew-ai
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
