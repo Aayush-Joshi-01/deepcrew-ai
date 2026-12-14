@@ -22,6 +22,7 @@ pip install deepcrew-ai
 <details>
 <summary><strong>Table of contents</strong></summary>
 
+- [What's new in v0.7.0 — Chat, Sandboxes & Knowledge](#whats-new-in-v070--chat-sandboxes--knowledge)
 - [What's new in v0.6.0 — Episodic Memory](#whats-new-in-v060--episodic-memory)
 - [What's new in v0.5.0 — Structured Logging](#whats-new-in-v050--structured-logging)
 - [What's new in v0.4.0 — Production Readiness & Streaming-First](#whats-new-in-v040--production-readiness--streaming-first)
@@ -53,6 +54,39 @@ pip install deepcrew-ai
 - [License](#license)
 
 </details>
+
+---
+
+## What's new in v0.7.0 — Chat, Sandboxes & Knowledge
+
+Everything needed to build a chat or coding assistant. All of it is opt-in.
+
+| Feature | Description |
+|---|---|
+| **[Chat sessions](https://github.com/Aayush-Joshi-01/deepcrew-ai/blob/main/docs/chat/sessions.mdx)** | Stored conversations with branching, export and follow-up questions; SQLite, PostgreSQL, MongoDB or your own store |
+| **[Context compaction](https://github.com/Aayush-Joshi-01/deepcrew-ai/blob/main/docs/chat/context-compaction.mdx)** | Keeps long conversations inside the model's window |
+| **[Code execution](https://github.com/Aayush-Joshi-01/deepcrew-ai/blob/main/docs/code-execution/overview.mdx)** | Docker, E2B or local sandboxes; never falls back to weaker isolation |
+| **[Artifacts](https://github.com/Aayush-Joshi-01/deepcrew-ai/blob/main/docs/chat/artifacts.mdx) and [checkpoints](https://github.com/Aayush-Joshi-01/deepcrew-ai/blob/main/docs/operations/checkpoints.mdx)** | Versioned documents; resumable, forkable runs |
+| **[Knowledge](https://github.com/Aayush-Joshi-01/deepcrew-ai/blob/main/docs/concepts/knowledge.mdx)** | Document search with citations |
+| **[Guardrails](https://github.com/Aayush-Joshi-01/deepcrew-ai/blob/main/docs/concepts/guardrails.mdx) and [planning](https://github.com/Aayush-Joshi-01/deepcrew-ai/blob/main/docs/concepts/planning.mdx)** | Input and output checks with retry; a visible to-do list |
+| **[Model catalog](https://github.com/Aayush-Joshi-01/deepcrew-ai/blob/main/docs/concepts/models.mdx)** | Model details, live model lists, token counts and prices |
+
+```python
+from deepcrew import Agent, ChatSession, CodeExecutionConfig, ContextManager, SQLiteChatStore
+
+agent = Agent(
+    name="assistant",
+    model="openai/gpt-4o",
+    context=ContextManager(),
+    code_execution=CodeExecutionConfig(),  # needs Docker
+)
+chat = ChatSession(agent, SQLiteChatStore("chat.db"))
+conversation = await chat.create()
+result = await chat.send(conversation.id, "Plot a sine wave and save it.")
+```
+
+New extras: `postgres`, `mongo`, `e2b`, `knowledge`. From this release the license is
+AGPL-3.0-or-later. See the [changelog](CHANGELOG.md) for the full list.
 
 ---
 
