@@ -6,7 +6,7 @@ How the automation works and exactly what to do to cut a release.
 
 | Workflow | File | Fires when | What it does |
 | --- | --- | --- | --- |
-| **CI** | `.github/workflows/ci.yml` | push/PR to `main` touching `src/**`, `tests/**`, `pyproject.toml`, `docs/**`, `CHANGELOG.md` | ruff, black, mypy, version-sync check, `pip-audit` dependency audit, pytest on 3.11/3.12/3.13 |
+| **CI** | `.github/workflows/ci.yml` | push/PR to `main` touching `src/**`, `tests/**`, `pyproject.toml`, `docs/**`, `CHANGELOG.md` | ruff, black, mypy, version-sync check, `pip-audit` dependency audit, pytest on 3.11/3.12/3.13, docs check |
 | **Release** | `.github/workflows/publish.yml` | push of a `v*` tag | Builds, verifies, **waits for approval**, publishes to PyPI, creates the GitHub Release |
 
 Anything not matching those path filters runs **nothing**. A commit that only edits
@@ -36,6 +36,9 @@ CI fails the build if these disagree.
 ### 2. Update `CHANGELOG.md`
 Add the new section and update the compare links at the bottom, then run
 `python .github/scripts/gen_docs_reference.py` so `docs/changelog.mdx` matches.
+
+Also update the root docs the release touches: `README.md`, `SECURITY.md` (supported versions
+and any advisory), `CONTRIBUTING.md`, `examples/README.md` and `.claude/skills/deepcrew/SKILL.md`.
 
 ### 3. Merge to `main`
 Land everything through a PR (CI runs on the PR). Confirm CI is green.

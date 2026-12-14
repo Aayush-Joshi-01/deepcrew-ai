@@ -6,8 +6,14 @@ Security fixes are applied to the latest released minor version.
 
 | Version | Supported |
 | --- | --- |
-| 0.7.x | Yes |
-| < 0.7 | No |
+| 0.7.1 and later 0.7.x | Yes |
+| 0.7.0 and earlier | No |
+
+## Fixed in 0.7.1
+
+`create_stream_router` (0.7.0 and earlier) read any `images`/`pdfs` string that was not a URL as
+a file path on the server, so a client could send local images and PDFs to the model. Upgrade to
+0.7.1, or reject anything but `https:` and `data:` values before they reach the router.
 
 ## Reporting a vulnerability
 
@@ -34,7 +40,8 @@ This project orchestrates calls to third-party LLM providers via LiteLLM, execut
 user-supplied tools, and can spawn sub-agents. Reports that are especially relevant:
 
 - Ways for untrusted model output to cause unintended local code execution
-- Sandbox escapes in `CodeExecutionSkill`
+- Sandbox escapes in `DockerSandbox` or `E2BSandbox`, or a sandbox silently using weaker isolation
+- Server-side file or network access through the FastAPI router
 - Leakage of API keys or memory contents into logs, stream events, or telemetry
 - Bypasses of `AgentHooks.approve_tool` (the human-in-the-loop denial path)
 - Bypasses of the `max_spawn_depth` bound on recursive agent spawning
@@ -44,6 +51,15 @@ Out of scope:
 - Vulnerabilities in upstream LLM providers or in LiteLLM itself — please report
   those to the relevant project
 - Attacks that require the operator to deliberately configure an unsafe tool
+
+## Known limits
+
+These are documented behaviour, not vulnerabilities:
+
+- `LocalSandbox` and `CodeExecutionSkill` without a `sandbox=` are not security boundaries.
+- Spawned sub-agents and distilled skills do not inherit `hooks` or `guardrails`.
+- The FastAPI router has no authentication or rate limit.
+- Checkpoints and chat stores hold conversations and tool results as they are.
 
 ## Handling secrets
 
