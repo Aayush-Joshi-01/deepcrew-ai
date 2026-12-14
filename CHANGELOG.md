@@ -9,9 +9,29 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Model catalog** for any LiteLLM provider: `get_model_info`, `list_models` (asks the provider's
+  models API, falling back to LiteLLM's table), `list_providers`, `register_model`, `count_tokens`,
+  `estimate_cost`.
+- `AgentResult.messages` (the run's transcript, ready to append to history) and
+  `AgentResult.cost_usd`.
+- Events `USAGE` (tokens, cost, latency, time to first token, context used), `TOOL_ARGS_DELTA`,
+  `TOOL_PROGRESS`, `CANCELLED`; `tool_call_id` on tool events.
+- `RunTelemetry` to total usage, cost and tool timings from an event stream.
+- `get_tool_context()` so a running tool can report progress.
+- `Agent(max_identical_tool_calls=...)` loop guard (off by default).
+
 ### Changed
 - **License changed from MIT to AGPL-3.0-or-later**, with an author-attribution term (section
   7(b)) in `NOTICE`. Versions up to and including 0.6.1 remain available under MIT.
+- Closing or abandoning a stream (including a FastAPI client disconnect) now cancels the run.
+- `TOOL_RESULT` is emitted as each parallel tool finishes, with `is_error` and `duration_ms`.
+- `StreamPolicy.standard()` includes `USAGE` and `TOOL_PROGRESS`; `chat()` includes `CANCELLED`.
+- The FastAPI `/complete` response leaves out `messages`, which holds raw tool output.
+
+### Fixed
+- Observability built a new `TracerProvider` and exporter thread for every span. With no
+  `otel_endpoint` it now uses the application's own provider.
 
 ## [0.6.1] — 2026-10-25 — Security fix
 

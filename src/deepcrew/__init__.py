@@ -69,6 +69,15 @@ from .hooks import AgentHooks
 from .logging_config import LoggingConfig, configure_logging, get_logger
 from .loop import LoopConfig, LoopState, run_agent_loop, search_loop
 from .memory import FileMemoryProvider, InMemoryProvider, MemoryProvider
+from .models import (
+    ModelInfo,
+    count_tokens,
+    estimate_cost,
+    get_model_info,
+    list_models,
+    list_providers,
+    register_model,
+)
 from .observability import ObservabilityConfig
 from .orchestrator import Orchestrator
 from .procedural_memory import PlaybookEntry, ProceduralMemory
@@ -78,6 +87,8 @@ from .skills import FunctionSkill, Skill, SkillRegistry, skill
 from .skills.builtin import CodeExecutionSkill, SummarizeSkill, WebSearchSkill
 from .spawner import SpawnRequest, ToolAllocator, make_spawn_tool, spawn_agent
 from .stream import StreamPolicy, filter_stream, make_done_event, make_error_event, queue_to_stream
+from .telemetry import RunTelemetry
+from .tool_context import ToolContext, get_tool_context
 from .tools import fn_to_tool_def, tool
 from .types import (
     AgentResult,
@@ -129,6 +140,8 @@ __all__ = [
     "MaxTurnsError",
     # Memory
     "MemoryProvider",
+    # Model catalog
+    "ModelInfo",
     # Observability
     "ObservabilityConfig",
     "Orchestrator",
@@ -141,6 +154,8 @@ __all__ = [
     # Retry / Fallback
     "RetryPolicy",
     "RouterError",
+    # Telemetry
+    "RunTelemetry",
     # Skills
     "Skill",
     "SkillError",
@@ -154,6 +169,7 @@ __all__ = [
     "SummarizeSkill",
     "TextPart",
     "ToolAllocator",
+    "ToolContext",
     "ToolDef",
     "ToolError",
     # Verifier
@@ -165,18 +181,25 @@ __all__ = [
     "WorkflowError",
     "WorkflowResult",
     "configure_logging",
+    "count_tokens",
     "create_stream_router",
     "describe_attachments",
+    "estimate_cost",
     "extract_text",
     "filter_stream",
     "fn_to_tool_def",
     "get_logger",
+    "get_model_info",
+    "get_tool_context",
     "image",
+    "list_models",
+    "list_providers",
     "make_done_event",
     "make_error_event",
     "make_spawn_tool",
     "pdf",
     "queue_to_stream",
+    "register_model",
     "run_agent",
     "run_agent_loop",
     "search_loop",

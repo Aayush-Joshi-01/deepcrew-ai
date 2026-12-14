@@ -16,6 +16,10 @@ visibility (`StreamPolicy`).
   `response_model`, retry/fallback config.
 - `src/deepcrew/runner.py` — `run_agent()`: the core agentic loop (stream → buffer tool calls →
   execute in parallel → repeat). Delegates to `loop.py` when `Agent.loop_config` is set.
+- `src/deepcrew/models/catalog.py` — model metadata, live provider model listing, token counting
+  and cost estimates over LiteLLM.
+- `src/deepcrew/tool_context.py` / `telemetry.py` — `get_tool_context()` for progress events from
+  inside a tool; `RunTelemetry` aggregates `USAGE` and tool events.
 - `src/deepcrew/orchestrator.py` — `Orchestrator`: NIA (Navigator & Intelligence Allocator), the
   router LLM, picks single-agent or parallel fan-out, then `apex.py`'s `APEXSynthesizer` (APEX,
   Assembly & Precision Executor) merges parallel results.

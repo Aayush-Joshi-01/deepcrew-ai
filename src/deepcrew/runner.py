@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 import litellm
@@ -11,6 +14,8 @@ from pydantic import ValidationError
 from .content import extract_text
 from .exceptions import MaxTurnsError, OutputParseError, ToolError
 from .logging_config import elapsed_ms, get_logger
+from .models.catalog import estimate_cost, get_model_info
+from .tool_context import ToolContext, reset_tool_context, set_tool_context
 from .types import AgentResult, EventType, StreamEvent, ToolDef
 
 if TYPE_CHECKING:
@@ -185,7 +190,11 @@ async def _run_agent_turns(
             )
 
     history.extend(messages)
+    # Everything appended to history past this point was produced by this run.
+    new_from = len(history)
 
+    total_cost: float | None = 0.0
+    call_counts: dict[str, int] = {}
     total_in = 0
     total_out = 0
     all_tool_calls: list[dict[str, Any]] = []
@@ -212,7 +221,7 @@ async def _run_agent_turns(
     )
     run_start = time.perf_counter()
 
-    with agent_span(obs, agent.model, agent_id):
+    with agent_span(obs, agent.model, agent_id), _report_cancel(queue, agent_id):
         for _turn in range(agent.max_turns):
             turn_start = time.perf_counter()
             log.debug(
@@ -238,11 +247,18 @@ async def _run_agent_turns(
                 kwargs["max_tokens"] = agent.max_tokens
             kwargs.update(agent.extra_params)
 
+            model_used = [agent.model]
+            call_start = time.perf_counter()
             with llm_span(obs, agent.model, agent_id):
                 if agent.retry_policy or agent.fallback_chain:
                     from .retry import with_retry_and_fallback
 
-                    def _call_model(model: str, _kw: dict[str, Any] = kwargs) -> Any:
+                    def _call_model(
+                        model: str,
+                        _kw: dict[str, Any] = kwargs,
+                        _used: list[str] = model_used,
+                    ) -> Any:
+                        _used[0] = model
                         return litellm.acompletion(**{**_kw, "model": model})
 
                     response = await with_retry_and_fallback(_call_model, agent, queue, agent_id)
@@ -251,44 +267,87 @@ async def _run_agent_turns(
 
             text_parts: list[str] = []
             tc_buffers: dict[int, dict[str, str]] = {}
+            call_in = 0
+            call_out = 0
+            usage: Any = None
+            ttft_ms: float | None = None
 
-            async for chunk in response:
-                choice = chunk.choices[0] if chunk.choices else None
-                if choice:
-                    delta = choice.delta
-                    if delta.content:
-                        text_parts.append(delta.content)
-                        if queue:
+            try:
+                async for chunk in response:
+                    choice = chunk.choices[0] if chunk.choices else None
+                    if choice:
+                        delta = choice.delta
+                        reasoning = getattr(delta, "reasoning_content", None)
+                        if ttft_ms is None and (delta.content or reasoning or delta.tool_calls):
+                            ttft_ms = elapsed_ms(call_start)
+                        if delta.content:
+                            text_parts.append(delta.content)
+                            if queue:
+                                await queue.put(
+                                    StreamEvent(
+                                        EventType.TEXT_DELTA,
+                                        {"chunk": delta.content},
+                                        agent_id,
+                                    )
+                                )
+                        if reasoning and queue:
                             await queue.put(
                                 StreamEvent(
-                                    EventType.TEXT_DELTA,
-                                    {"chunk": delta.content},
+                                    EventType.THINKING_DELTA,
+                                    {"chunk": reasoning},
                                     agent_id,
                                 )
                             )
-                    reasoning = getattr(delta, "reasoning_content", None)
-                    if reasoning and queue:
-                        await queue.put(
-                            StreamEvent(
-                                EventType.THINKING_DELTA,
-                                {"chunk": reasoning},
-                                agent_id,
-                            )
-                        )
-                    if delta.tool_calls:
-                        for tc in delta.tool_calls:
-                            buf = tc_buffers.setdefault(
-                                tc.index, {"id": "", "name": "", "args": ""}
-                            )
-                            if tc.id:
-                                buf["id"] = tc.id
-                            if tc.function and tc.function.name:
-                                buf["name"] = tc.function.name
-                            if tc.function and tc.function.arguments:
-                                buf["args"] += tc.function.arguments
-                if hasattr(chunk, "usage") and chunk.usage:
-                    total_in += getattr(chunk.usage, "prompt_tokens", 0) or 0
-                    total_out += getattr(chunk.usage, "completion_tokens", 0) or 0
+                        if delta.tool_calls:
+                            for tc in delta.tool_calls:
+                                buf = tc_buffers.setdefault(
+                                    tc.index, {"id": "", "name": "", "args": ""}
+                                )
+                                if tc.id:
+                                    buf["id"] = tc.id
+                                if tc.function and tc.function.name:
+                                    buf["name"] = tc.function.name
+                                if tc.function and tc.function.arguments:
+                                    buf["args"] += tc.function.arguments
+                                    if queue:
+                                        await queue.put(
+                                            StreamEvent(
+                                                EventType.TOOL_ARGS_DELTA,
+                                                {
+                                                    "tool_call_id": buf["id"],
+                                                    "tool": buf["name"],
+                                                    "chunk": tc.function.arguments,
+                                                },
+                                                agent_id,
+                                            )
+                                        )
+                    if hasattr(chunk, "usage") and chunk.usage:
+                        usage = chunk.usage
+                        call_in += getattr(chunk.usage, "prompt_tokens", 0) or 0
+                        call_out += getattr(chunk.usage, "completion_tokens", 0) or 0
+            except BaseException:
+                await _close_stream(response)
+                raise
+
+            total_in += call_in
+            total_out += call_out
+            call_cost = estimate_cost(model_used[0], call_in, call_out, usage=usage)
+            total_cost = None if total_cost is None or call_cost is None else total_cost + call_cost
+            if queue:
+                await queue.put(
+                    StreamEvent(
+                        EventType.USAGE,
+                        _usage_data(
+                            model_used[0],
+                            call_in,
+                            call_out,
+                            call_cost,
+                            elapsed_ms(call_start),
+                            ttft_ms,
+                        ),
+                        agent_id,
+                    )
+                )
 
             turn_text = "".join(text_parts)
             final_text = turn_text
@@ -324,7 +383,7 @@ async def _run_agent_turns(
                     await queue.put(
                         StreamEvent(
                             EventType.TOOL_CALL,
-                            {"tool": buf["name"], "args": args},
+                            {"tool": buf["name"], "args": args, "tool_call_id": buf["id"]},
                             agent_id,
                         )
                     )
@@ -356,10 +415,22 @@ async def _run_agent_turns(
                 tools=tool_names,
             )
             tools_start = time.perf_counter()
+            repeated: set[int] = set()
+            if agent.max_identical_tool_calls is not None:
+                for index, tc in enumerate(parsed_tcs):
+                    key = f"{tc['name']}:{json.dumps(tc['args'], sort_keys=True, default=str)}"
+                    call_counts[key] = call_counts.get(key, 0) + 1
+                    if call_counts[key] > agent.max_identical_tool_calls:
+                        repeated.add(index)
+
             with tool_span(obs, ",".join(tool_names), agent_id):
                 tool_results = await asyncio.gather(
-                    *[_run_tool(tc, tool_map, agent.hooks) for tc in parsed_tcs],
-                    return_exceptions=True,
+                    *[
+                        _dispatch_tool(
+                            tc, tool_map, agent.hooks, queue, agent_id, index in repeated
+                        )
+                        for index, tc in enumerate(parsed_tcs)
+                    ]
                 )
             log.debug(
                 "tool result",
@@ -367,44 +438,11 @@ async def _run_agent_turns(
                 agent_id=agent_id,
                 turn=_turn + 1,
                 tools=tool_names,
-                n_errors=sum(1 for r in tool_results if isinstance(r, BaseException)),
+                n_errors=sum(1 for _, ok in tool_results if not ok),
                 duration_ms=elapsed_ms(tools_start),
             )
 
-            for tc, result in zip(parsed_tcs, tool_results, strict=False):
-                if isinstance(result, _ToolDenied):
-                    content = "Tool call denied by user."
-                    if queue:
-                        await queue.put(
-                            StreamEvent(EventType.TOOL_DENIED, {"tool": tc["name"]}, agent_id)
-                        )
-                elif isinstance(result, BaseException):
-                    content = f"Error executing tool '{tc['name']}': {result}"
-                    log.warning(
-                        "tool raised",
-                        agent_id=agent_id,
-                        tool=tc["name"],
-                        error_type=type(result).__name__,
-                        error=str(result),
-                    )
-                    if queue:
-                        await queue.put(
-                            StreamEvent(
-                                EventType.TOOL_RESULT,
-                                {"tool": tc["name"], "result": content},
-                                agent_id,
-                            )
-                        )
-                else:
-                    content = result
-                    if queue:
-                        await queue.put(
-                            StreamEvent(
-                                EventType.TOOL_RESULT,
-                                {"tool": tc["name"], "result": content},
-                                agent_id,
-                            )
-                        )
+            for tc, (content, ok) in zip(parsed_tcs, tool_results, strict=True):
                 history.append(
                     {
                         "role": "tool",
@@ -414,9 +452,9 @@ async def _run_agent_turns(
                 )
 
                 # Store notable tool results in memory
-                if agent.memory and not isinstance(result, BaseException):
+                if agent.memory and ok:
                     mem_key = f"tool:{tc['name']}:{agent_id}"
-                    await agent.memory.store(mem_key, str(result)[:500])
+                    await agent.memory.store(mem_key, content[:500])
                     if queue:
                         await queue.put(
                             StreamEvent(
@@ -458,6 +496,8 @@ async def _run_agent_turns(
         model=agent.model,
         episodes_recalled=episodes_recalled,
         parsed=parsed_output,
+        messages=[*history[new_from:], {"role": "assistant", "content": final_text}],
+        cost_usd=total_cost,
     )
     if queue:
         await queue.put(
@@ -528,6 +568,106 @@ async def record_agent_episode(
                 result.agent_id,
             )
         )
+
+
+@contextmanager
+def _report_cancel(
+    queue: asyncio.Queue[StreamEvent | None] | None, agent_id: str
+) -> Iterator[None]:
+    """Announce a cancelled run on the event stream, then let cancellation continue."""
+    try:
+        yield
+    except asyncio.CancelledError:
+        log.info("agent cancelled", event="cancelled", agent_id=agent_id)
+        if queue:
+            queue.put_nowait(StreamEvent(EventType.CANCELLED, {}, agent_id))
+        raise
+
+
+async def _close_stream(response: Any) -> None:
+    """Best-effort close of an LLM stream abandoned by an error or cancellation."""
+    aclose = getattr(response, "aclose", None)
+    if inspect.iscoroutinefunction(aclose):
+        try:
+            await aclose()
+        except Exception:
+            log.debug("closing the LLM stream failed", exc_info=True)
+
+
+def _usage_data(
+    model: str,
+    input_tokens: int,
+    output_tokens: int,
+    cost_usd: float | None,
+    latency_ms: float,
+    ttft_ms: float | None,
+) -> dict[str, Any]:
+    window = get_model_info(model).context_window
+    used = input_tokens + output_tokens
+    return {
+        "model": model,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "cost_usd": cost_usd,
+        "latency_ms": latency_ms,
+        "ttft_ms": ttft_ms,
+        "context_window": window,
+        "context_used_pct": round(100 * used / window, 2) if window else None,
+    }
+
+
+async def _dispatch_tool(
+    tc: dict[str, Any],
+    tool_map: dict[str, ToolDef],
+    hooks: AgentHooks | None,
+    queue: asyncio.Queue[StreamEvent | None] | None,
+    agent_id: str,
+    repeated: bool,
+) -> tuple[str, bool]:
+    """
+    Run one tool call and report its outcome as soon as it finishes.
+
+    Returns ``(content_for_the_model, succeeded)``. Tool failures become
+    content; cancellation propagates.
+    """
+    call = {"tool": tc["name"], "tool_call_id": tc["id"]}
+    started = time.perf_counter()
+    event = EventType.TOOL_RESULT
+    ok = False
+    token = set_tool_context(ToolContext(agent_id, tc["id"], tc["name"], queue))
+    try:
+        if repeated:
+            event = EventType.TOOL_DENIED
+            call["reason"] = "repeated_call"
+            content = (
+                "Tool call refused: this exact call has already been made too many times. "
+                "Use the earlier results or try a different approach."
+            )
+            log.warning("repeated tool call refused", agent_id=agent_id, tool=tc["name"])
+        else:
+            content = await _run_tool(tc, tool_map, hooks)
+            ok = True
+    except _ToolDenied:
+        event = EventType.TOOL_DENIED
+        content = "Tool call denied by user."
+    except Exception as exc:
+        content = f"Error executing tool '{tc['name']}': {exc}"
+        log.warning(
+            "tool raised",
+            agent_id=agent_id,
+            tool=tc["name"],
+            error_type=type(exc).__name__,
+            error=str(exc),
+        )
+    finally:
+        reset_tool_context(token)
+
+    if queue:
+        data: dict[str, Any] = dict(call)
+        if event is EventType.TOOL_RESULT:
+            data.update(result=content, is_error=not ok, duration_ms=elapsed_ms(started))
+        await queue.put(StreamEvent(event, data, agent_id))
+    return content, ok
 
 
 class _ToolDenied(Exception):

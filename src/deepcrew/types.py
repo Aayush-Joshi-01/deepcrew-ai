@@ -36,6 +36,11 @@ class EventType(StrEnum):
     # v0.6.0
     EPISODE_RECALLED = "episode_recalled"
     EPISODE_RECORDED = "episode_recorded"
+    # v0.7.0
+    TOOL_ARGS_DELTA = "tool_args_delta"
+    TOOL_PROGRESS = "tool_progress"
+    USAGE = "usage"
+    CANCELLED = "cancelled"
 
 
 @dataclass
@@ -83,6 +88,11 @@ class AgentResult:
     # Set when Agent.response_model is used: the validated pydantic model
     # instance parsed from `text`. None otherwise.
     parsed: Any | None = None
+    # The messages this run produced (assistant turns and tool results, ending
+    # with the final answer), ready to append to a conversation history.
+    messages: list[dict[str, Any]] = field(default_factory=list)
+    # Estimated spend for this run's LLM calls; None if the model has no pricing.
+    cost_usd: float | None = None
 
     @property
     def total_tokens(self) -> int:

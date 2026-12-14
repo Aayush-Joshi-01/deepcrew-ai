@@ -43,6 +43,10 @@ class Agent:
         Schemas are auto-generated from type hints.
     max_turns:
         Maximum LLM→tool→LLM cycles before raising MaxTurnsError.
+    max_identical_tool_calls:
+        Loop guard. If set, a tool call repeated with identical arguments more
+        than this many times in one run is refused (the model is told why)
+        instead of executed. None (default) disables the guard.
     temperature:
         Sampling temperature forwarded to the LLM. None uses provider default.
     max_tokens:
@@ -92,6 +96,7 @@ class Agent:
     mcps: list[MCPClient] = field(default_factory=list)
     tools: list[Callable[..., Any]] = field(default_factory=list)
     max_turns: int = 10
+    max_identical_tool_calls: int | None = None
     temperature: float | None = None
     max_tokens: int | None = None
     extra_params: dict[str, Any] = field(default_factory=dict)

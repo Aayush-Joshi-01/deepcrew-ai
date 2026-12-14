@@ -84,6 +84,19 @@ def _resolve_policy(
     return preset
 
 
+def _public_result(result: Any) -> dict[str, Any]:
+    """Serialize a result for HTTP, without run transcripts (they hold raw tool output)."""
+
+    def _strip(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {k: _strip(v) for k, v in value.items() if k != "messages"}
+        if isinstance(value, list):
+            return [_strip(v) for v in value]
+        return value
+
+    return _strip(dataclasses.asdict(result))
+
+
 def _agent_user_message(query: str, attachments: list[ContentPart]) -> dict[str, Any]:
     if not attachments:
         return {"role": "user", "content": query}
@@ -179,17 +192,17 @@ def create_stream_router(
 
         if isinstance(target, Orchestrator):
             orch_result = await target.run(req.query, attachments=attachments or None)
-            return dataclasses.asdict(orch_result)
+            return _public_result(orch_result)
         if isinstance(target, WorkflowBuilder):
             if attachments:
                 raise HTTPException(
                     status_code=422, detail="WorkflowBuilder does not accept attachments"
                 )
             workflow_result = await target.run(req.query)
-            return dataclasses.asdict(workflow_result)
+            return _public_result(workflow_result)
 
         message = _agent_user_message(req.query, attachments)
         agent_result = await run_agent(target, [message])
-        return dataclasses.asdict(agent_result)
+        return _public_result(agent_result)
 
     return router

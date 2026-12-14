@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import litellm
 
 from .logging_config import elapsed_ms, get_logger
+from .models.catalog import estimate_cost
 from .types import AgentResult, EventType, StreamEvent, ToolDef
 
 log = get_logger("apex")
@@ -106,6 +107,7 @@ class APEXSynthesizer:
             text = result.text
             in_tok = result.input_tokens
             out_tok = result.output_tokens
+            cost = result.cost_usd
         else:
             resp = await litellm.acompletion(
                 model=self._model,
@@ -119,6 +121,7 @@ class APEXSynthesizer:
             usage = getattr(resp, "usage", None)
             in_tok = getattr(usage, "prompt_tokens", 0) or 0
             out_tok = getattr(usage, "completion_tokens", 0) or 0
+            cost = estimate_cost(self._model, in_tok, out_tok)
 
         confidence = self._extract_confidence(text)
         clean_text = self._strip_confidence_line(text)
@@ -130,6 +133,8 @@ class APEXSynthesizer:
             output_tokens=out_tok,
             model=self._model,
             confidence=confidence,
+            messages=[{"role": "assistant", "content": clean_text}],
+            cost_usd=cost,
         )
 
         log.info(

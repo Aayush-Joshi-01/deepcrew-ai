@@ -16,8 +16,17 @@ class ObservabilityConfig:
     export_format: Literal["grpc", "http"] = "grpc"
 
 
+# One provider (and exporter thread) per distinct configuration.
+_providers: dict[tuple[str, str, str], Any] = {}
+
+
 def get_tracer(config: ObservabilityConfig) -> Any:
-    """Return an OpenTelemetry Tracer. Raises ImportError if SDK not installed."""
+    """
+    Return an OpenTelemetry Tracer. Raises ImportError if SDK not installed.
+
+    With no ``otel_endpoint`` the application's own global provider is used.
+    With one, a provider is built once per configuration and reused.
+    """
     try:
         from opentelemetry import trace
         from opentelemetry.sdk.resources import Resource
@@ -28,10 +37,14 @@ def get_tracer(config: ObservabilityConfig) -> Any:
             "OpenTelemetry SDK is not installed. Install it with: pip install deepcrew-ai[otel]"
         ) from exc
 
-    resource = Resource.create({"service.name": config.service_name})
-    provider = TracerProvider(resource=resource)
+    if not config.otel_endpoint:
+        return trace.get_tracer(config.service_name)
 
-    if config.otel_endpoint:
+    key = (config.service_name, config.otel_endpoint, config.export_format)
+    provider = _providers.get(key)
+    if provider is None:
+        resource = Resource.create({"service.name": config.service_name})
+        provider = TracerProvider(resource=resource)
         try:
             if config.export_format == "grpc":
                 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (
@@ -49,8 +62,10 @@ def get_tracer(config: ObservabilityConfig) -> Any:
                 "Install it with: pip install deepcrew-ai[otel]"
             ) from exc
 
-    trace.set_tracer_provider(provider)
-    return trace.get_tracer(config.service_name)
+        if not _providers:
+            trace.set_tracer_provider(provider)
+        _providers[key] = provider
+    return provider.get_tracer(config.service_name)
 
 
 @contextmanager

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncGenerator
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -10,7 +11,9 @@ from .types import EventType, StreamEvent
 # A consumer must always be able to tell when a stream ends, so presets never
 # filter these out. A fully custom StreamPolicy(include={...}) built by hand
 # can still exclude them -- that's on the caller.
-_TERMINAL_EVENTS: frozenset[EventType] = frozenset({EventType.DONE, EventType.ERROR})
+_TERMINAL_EVENTS: frozenset[EventType] = frozenset(
+    {EventType.DONE, EventType.ERROR, EventType.CANCELLED}
+)
 
 _CHAT_EVENTS: frozenset[EventType] = frozenset({EventType.TEXT_DELTA}) | _TERMINAL_EVENTS
 
@@ -24,6 +27,8 @@ _STANDARD_EVENTS: frozenset[EventType] = _CHAT_EVENTS | frozenset(
         EventType.STEP_START,
         EventType.STEP_DONE,
         EventType.SPAWN_AGENT,
+        EventType.TOOL_PROGRESS,
+        EventType.USAGE,
     }
 )
 
@@ -75,9 +80,13 @@ async def filter_stream(
     policy: StreamPolicy,
 ) -> AsyncGenerator[StreamEvent, None]:
     """Yield only the events a :class:`StreamPolicy` allows."""
-    async for event in stream:
-        if policy.allows(event.event):
-            yield event
+    try:
+        async for event in stream:
+            if policy.allows(event.event):
+                yield event
+    finally:
+        # Closing the filtered view must close the source so its run is cancelled.
+        await stream.aclose()
 
 
 async def queue_to_stream(
@@ -88,14 +97,22 @@ async def queue_to_stream(
     Drain a StreamEvent queue until a sentinel ``None`` is received.
 
     Awaits the background task after the queue is exhausted so that any
-    exception raised inside it propagates to the caller.
+    exception raised inside it propagates to the caller. If the consumer stops
+    early (closes the generator or is cancelled), the task is cancelled too, so
+    an abandoned stream never keeps spending tokens or running tools.
     """
-    while True:
-        event = await queue.get()
-        if event is None:
-            break
-        yield event
-    await task
+    try:
+        while True:
+            event = await queue.get()
+            if event is None:
+                break
+            yield event
+        await task
+    finally:
+        if not task.done():
+            task.cancel()
+            with suppress(asyncio.CancelledError, Exception):
+                await task
 
 
 def make_error_event(agent_id: str, message: str) -> StreamEvent:
