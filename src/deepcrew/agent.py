@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from deepcrew.memory.base import MemoryProvider
     from deepcrew.procedural_memory import ProceduralMemory
     from deepcrew.retry import FallbackChain, RetryPolicy
+    from deepcrew.sandbox import CodeExecutionConfig
     from deepcrew.skills.base import Skill
 
 
@@ -102,6 +103,9 @@ class Agent:
     artifacts:
         Optional ``ArtifactStore``. When set, the agent gets tools to write,
         edit and read versioned documents.
+    code_execution:
+        Optional ``CodeExecutionConfig``. When set, the agent gets tools to run
+        code and manage files in a sandbox. Off by default.
     """
 
     name: str
@@ -127,6 +131,7 @@ class Agent:
     context: ContextManager | None = field(default=None)
     follow_up_questions: int = 0
     artifacts: ArtifactStore | None = field(default=None)
+    code_execution: CodeExecutionConfig | None = field(default=None)
 
     async def get_tool_defs(self) -> list[ToolDef]:
         """Discover and merge tools from all attached MCP servers, Python functions, and skills."""

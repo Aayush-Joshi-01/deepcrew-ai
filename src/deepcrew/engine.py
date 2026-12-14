@@ -28,6 +28,7 @@ from deepcrew.models.catalog import estimate_cost, get_model_info
 from deepcrew.observability import agent_span, llm_span, tool_span
 from deepcrew.prompting import Prompt, build_prompt
 from deepcrew.retry import with_retry_and_fallback
+from deepcrew.sandbox.tools import code_tools
 from deepcrew.structured import parse_structured_output
 from deepcrew.tool_exec import ToolEnv, best_effort, dispatch_tool, tool_def_to_litellm
 from deepcrew.types import AgentResult, EventType, StreamEvent, ToolDef
@@ -390,7 +391,25 @@ async def run_agent_turns(  # pylint: disable=too-many-arguments  # mirrors run_
     if agent.artifacts is not None:
         tool_defs = [*tool_defs, *artifact_tool_defs(agent.artifacts)]
 
-    run = _AgentRun(agent, agent_id, tool_defs, queue, observability)
+    async with code_tools(agent.code_execution) as sandbox_tools:
+        run = _AgentRun(agent, agent_id, [*tool_defs, *sandbox_tools], queue, observability)
+        finished = bool(recorder and recorder.previous and recorder.previous.status == "done")
+        result = await _drive(run, messages, transcript, recorder)
+    if not finished and record_episode and agent.episodic_memory:
+        # A resumed run has no new messages; its request is in the restored history.
+        query = _last_user_text(messages or run.prompt.history) or run.prompt.query
+        await record_agent_episode(agent.episodic_memory, result, query, queue)
+    return result
+
+
+async def _drive(
+    run: _AgentRun,
+    messages: list[dict[str, Any]],
+    transcript: list[dict[str, Any]] | None,
+    recorder: RunRecorder | None,
+) -> AgentResult:
+    """Prepare or restore the run, take its turns and report the result."""
+    agent, agent_id, queue = run.agent, run.agent_id, run.queue
     resumed = recorder.previous if recorder else None
     if resumed:
         run.restore(resumed.state)
@@ -416,16 +435,12 @@ async def run_agent_turns(  # pylint: disable=too-many-arguments  # mirrors run_
     )
     started = time.perf_counter()
 
-    with agent_span(observability, agent.model, agent_id), _report_cancel(queue, agent_id):
+    with agent_span(run.obs, agent.model, agent_id), _report_cancel(queue, agent_id):
         await run.run_turns()
 
     await run.checkpoint("done")
     result = await run.result()
     await _report_done(run, result, elapsed_ms(started))
-    if record_episode and agent.episodic_memory:
-        # A resumed run has no new messages; its request is in the restored history.
-        query = _last_user_text(messages or run.prompt.history) or run.prompt.query
-        await record_agent_episode(agent.episodic_memory, result, query, queue)
     return result
 
 

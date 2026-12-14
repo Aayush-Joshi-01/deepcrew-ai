@@ -51,6 +51,9 @@ class EventType(StrEnum):
     ARTIFACT_CREATED = "artifact_created"
     ARTIFACT_UPDATED = "artifact_updated"
     CHECKPOINT_SAVED = "checkpoint_saved"
+    SANDBOX_START = "sandbox_start"
+    SANDBOX_OUTPUT = "sandbox_output"
+    SANDBOX_EXIT = "sandbox_exit"
 
 
 @dataclass

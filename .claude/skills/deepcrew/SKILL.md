@@ -281,3 +281,17 @@ new_run = await checkpointer.fork(checkpoint_id)  # branch from an earlier step
 - Listen for `ARTIFACT_CREATED` / `ARTIFACT_UPDATED` to render documents as they are written.
 - Checkpoints contain the full conversation and tool results; protect them like chat history.
 - Checkpoints do not work with `loop_config`.
+
+## Code execution
+
+```python
+agent = Agent(name="coder", model=MODEL, code_execution=CodeExecutionConfig())  # Docker
+
+async with SandboxManager(DockerSandbox) as manager:  # one sandbox per conversation
+    config = CodeExecutionConfig(manager=manager)
+```
+
+- Docker is the default and has no network; `DockerSandbox(network=True)` allows `pip install`.
+- `LocalSandbox(allow_unsafe=True)` has no isolation; only for trusted code.
+- Gate runs with `AgentHooks.approve_tool`; render `SANDBOX_OUTPUT` for live output.
+- With a per-run sandbox, files are gone after the run, including when a checkpoint is resumed.

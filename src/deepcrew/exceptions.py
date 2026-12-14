@@ -61,6 +61,10 @@ class CheckpointError(DeepCrewError):
     """A run could not be checkpointed, resumed or forked."""
 
 
+class SandboxError(DeepCrewError):
+    """A sandbox could not be created, or an operation in it was refused."""
+
+
 class ContentError(DeepCrewError):
     """Raised for invalid, unreadable, oversized, or unsupported multimodal content."""
 

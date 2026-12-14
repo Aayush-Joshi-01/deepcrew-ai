@@ -125,8 +125,11 @@ class ChatSession:
         return conversation
 
     async def delete(self, conversation_id: str) -> None:
-        """Remove a conversation and its messages."""
+        """Remove a conversation, its messages and any sandbox kept for it."""
         await self.store.delete_conversation(conversation_id)
+        code = self.agent.code_execution
+        if code and code.manager:
+            await code.manager.close(conversation_id)
         self._locks.pop(conversation_id, None)
 
     # --- messages and branches --------------------------------------------
@@ -335,9 +338,13 @@ class ChatSession:
     def _agent_for(self, conversation: Conversation) -> Agent:
         # Each conversation gets its own artifacts.
         artifacts = self.agent.artifacts
+        code = self.agent.code_execution
+        if code:
+            code = dataclasses.replace(code, session_key=conversation.id)
         return dataclasses.replace(
             self.agent,
             artifacts=artifacts.scoped(conversation.id) if artifacts else None,
+            code_execution=code,
             model=conversation.model or self.agent.model,
             system_prompt=conversation.system_prompt or self.agent.system_prompt,
             context=self.context,

@@ -10,6 +10,12 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Code execution**: `Agent(code_execution=CodeExecutionConfig())` gives the agent tools to run
+  Python and shell commands and manage files. `DockerSandbox` (no network, non-root, read-only
+  root, resource limits), `E2BSandbox` (`e2b` extra) or `LocalSandbox` (no isolation, needs
+  `allow_unsafe=True`). Sandboxes never fall back to a weaker one. `SandboxManager` keeps one
+  per conversation. `SANDBOX_START` / `SANDBOX_OUTPUT` / `SANDBOX_EXIT` events, and
+  `CodeExecutionSkill(sandbox=...)`.
 - **Artifacts**: `Agent(artifacts=InMemoryArtifactStore())` or `FileArtifactStore(path)` gives
   the agent `create_artifact`, `update_artifact` and `read_artifact`, with every version kept and
   `ARTIFACT_CREATED` / `ARTIFACT_UPDATED` events. Each chat conversation gets its own.

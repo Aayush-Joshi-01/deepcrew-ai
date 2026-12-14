@@ -55,6 +55,9 @@ dev = [
     "bandit>=1.7",
     "pylint>=3.2",
 ]
+e2b = [
+    "e2b>=2.0",
+]
 log = [
     "rich>=13.0.0",
 ]
@@ -121,6 +124,10 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "ASYNC", "TID252"]
 
+[tool.ruff.lint.per-file-ignores]
+# Sandbox time limits are enforced on the process or VM, so callers pass them as values.
+"src/deepcrew/sandbox/*" = ["ASYNC109"]
+
 [tool.ruff.lint.flake8-tidy-imports]
 # Full paths everywhere: `from deepcrew.types import ...`, never `from .types`.
 ban-relative-imports = "all"
@@ -134,5 +141,5 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 
 [[tool.mypy.overrides]]
-module = ["litellm.*", "redis.*", "asyncpg.*", "pymongo.*", "opentelemetry.*", "fastapi.*", "yaml", "yaml.*", "rich.*"]
+module = ["litellm.*", "e2b", "e2b.*", "redis.*", "asyncpg.*", "pymongo.*", "opentelemetry.*", "fastapi.*", "yaml", "yaml.*", "rich.*"]
 ignore_missing_imports = true

@@ -123,7 +123,9 @@ jobs:
         env:
           DEEPCREW_TEST_POSTGRES_URL: postgresql://postgres@localhost:5432/deepcrew
           DEEPCREW_TEST_MONGO_URL: mongodb://localhost:27017
-        run: pytest --cov=deepcrew --cov-report=xml
+        run: |
+          docker pull -q python:3.12-slim
+          pytest --cov=deepcrew --cov-report=xml
 
   live:
     name: Live tests (Gemini)

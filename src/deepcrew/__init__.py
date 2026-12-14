@@ -96,6 +96,7 @@ from deepcrew.exceptions import (
     MCPError,
     OutputParseError,
     RouterError,
+    SandboxError,
     SkillError,
     ToolError,
     WorkflowError,
@@ -118,6 +119,16 @@ from deepcrew.orchestrator import Orchestrator
 from deepcrew.procedural_memory import PlaybookEntry, ProceduralMemory
 from deepcrew.retry import FallbackChain, RetryPolicy
 from deepcrew.runner import resume_agent, run_agent
+from deepcrew.sandbox import (
+    CodeExecutionConfig,
+    DockerLimits,
+    DockerSandbox,
+    E2BSandbox,
+    ExecResult,
+    LocalSandbox,
+    Sandbox,
+    SandboxManager,
+)
 from deepcrew.skills import FunctionSkill, Skill, SkillRegistry, skill
 from deepcrew.skills.builtin import CodeExecutionSkill, SummarizeSkill, WebSearchSkill
 from deepcrew.spawner import SpawnRequest, ToolAllocator, make_spawn_tool, spawn_agent
@@ -173,6 +184,7 @@ __all__ = [
     "CheckpointError",
     "Checkpointer",
     "ClearOldToolResults",
+    "CodeExecutionConfig",
     "CodeExecutionSkill",
     "CompactionResult",
     "CompactionStrategy",
@@ -186,10 +198,14 @@ __all__ = [
     "ConversationNotFoundError",
     "DeepCrewError",
     "DeepCrewMemoryError",
+    "DockerLimits",
+    "DockerSandbox",
     "DocumentPart",
+    "E2BSandbox",
     "Episode",
     "EpisodicMemory",
     "EventType",
+    "ExecResult",
     "FallbackChain",
     "FileArtifactStore",
     "FileMemoryProvider",
@@ -199,6 +215,7 @@ __all__ = [
     "InMemoryChatStore",
     "InMemoryCheckpointer",
     "InMemoryProvider",
+    "LocalSandbox",
     # Logging
     "LoggingConfig",
     # Loop / Search
@@ -230,6 +247,9 @@ __all__ = [
     "RunTelemetry",
     "SQLiteChatStore",
     "SQLiteCheckpointer",
+    "Sandbox",
+    "SandboxError",
+    "SandboxManager",
     # Skills
     "Skill",
     "SkillError",

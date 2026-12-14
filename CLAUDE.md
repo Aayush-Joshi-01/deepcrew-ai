@@ -31,6 +31,8 @@ visibility (`StreamPolicy`).
   artifact tools; `Agent(artifacts=...)`, scoped per conversation by `ChatSession`.
 - `src/deepcrew/checkpoint/` — `Checkpointer` (in-memory, SQLite) and `RunRecorder`; the engine
   saves after each reply and tool result, `runner.resume_agent` continues a run.
+- `src/deepcrew/sandbox/` — `Sandbox` (Docker, E2B, local), `SandboxManager` and the code
+  tools behind `Agent(code_execution=...)`. A sandbox never silently downgrades its isolation.
 - `src/deepcrew/context/` — `ContextManager` and compaction strategies; the unit of compaction is
   a tool call together with its results.
 - `src/deepcrew/orchestrator.py` — `Orchestrator`: NIA (Navigator & Intelligence Allocator), the
