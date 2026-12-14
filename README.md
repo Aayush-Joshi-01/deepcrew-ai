@@ -15,7 +15,7 @@ pip install deepcrew-ai
 [![CI](https://github.com/Aayush-Joshi-01/deepcrew-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Aayush-Joshi-01/deepcrew-ai/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
-**Full docs:** [deepcrew-ai.aayushjoshi.dev](https://deepcrew-ai.aayushjoshi.dev) · [Features guide](https://deepcrew-ai.aayushjoshi.dev/features.html) · [Examples](https://deepcrew-ai.aayushjoshi.dev/examples.html) · [Migrating from CrewAI/ADK](https://deepcrew-ai.aayushjoshi.dev/guides/migration.html)
+**Full docs:** [deepcrew-ai.aayushjoshi.dev](https://deepcrew-ai.aayushjoshi.dev) · [Features](https://deepcrew-ai.aayushjoshi.dev) · [Examples](https://deepcrew-ai.aayushjoshi.dev/guides/examples) · [Migrating from CrewAI/ADK](https://deepcrew-ai.aayushjoshi.dev/guides/migration)
 
 ---
 
@@ -125,7 +125,7 @@ r = await run_agent(agent, [{"role": "user", "content": "Is key rotation zero-do
 print(r.episodes_recalled)  # >= 1
 ```
 
-See the [Episodic Memory guide](https://deepcrew-ai.aayushjoshi.dev/guides/episodic-memory.html)
+See the [Episodic Memory guide](https://deepcrew-ai.aayushjoshi.dev/chat/episodic-memory)
 and [`tests/live/README.md`](tests/live/README.md).
 
 ---
@@ -152,7 +152,7 @@ log = get_logger("myapp.tools.pricing")
 log.info("price lookup", sku=sku, region=region)  # kwargs → structured fields
 ```
 
-See the [Logging guide](https://deepcrew-ai.aayushjoshi.dev/guides/logging.html).
+See the [Logging guide](https://deepcrew-ai.aayushjoshi.dev/operations/logging).
 
 ---
 
@@ -178,8 +178,8 @@ msg = user_message(
 result = await run_agent(agent, [msg])
 ```
 
-See the [features guide](https://deepcrew-ai.aayushjoshi.dev/features.html) for full examples of
-every feature above, and the [migration guide](https://deepcrew-ai.aayushjoshi.dev/guides/migration.html)
+See the [documentation](https://deepcrew-ai.aayushjoshi.dev) for full examples of
+every feature above, and the [migration guide](https://deepcrew-ai.aayushjoshi.dev/guides/migration)
 if you're coming from CrewAI or Google ADK.
 
 ---
@@ -705,7 +705,7 @@ log.info("price lookup", sku=sku, region=region)  # kwargs become structured fie
 ```
 
 Colour uses `rich` when installed (`pip install "deepcrew-ai[log]"`), plain ANSI otherwise.
-See the [Logging guide](https://deepcrew-ai.aayushjoshi.dev/guides/logging.html).
+See the [Logging guide](https://deepcrew-ai.aayushjoshi.dev/operations/logging).
 
 ### CLI
 
@@ -992,12 +992,12 @@ re-billed until its code changes. Default model `gemini/gemini-3.5-flash-lite` (
 Full documentation at **[deepcrew-ai.aayushjoshi.dev](https://deepcrew-ai.aayushjoshi.dev)**
 
 - [Getting Started](https://deepcrew-ai.aayushjoshi.dev)
-- [Features](https://deepcrew-ai.aayushjoshi.dev/features.html) — one page per feature, including
-  [Episodic Memory](https://deepcrew-ai.aayushjoshi.dev/guides/episodic-memory.html),
-  [Procedural Memory](https://deepcrew-ai.aayushjoshi.dev/guides/procedural-memory.html) and
-  [Logging](https://deepcrew-ai.aayushjoshi.dev/guides/logging.html)
-- [Examples Library](https://deepcrew-ai.aayushjoshi.dev/examples.html)
-- [Migration Guide (CrewAI / Google ADK)](https://deepcrew-ai.aayushjoshi.dev/guides/migration.html)
+- [Features](https://deepcrew-ai.aayushjoshi.dev) — one page per feature, including
+  [Episodic Memory](https://deepcrew-ai.aayushjoshi.dev/chat/episodic-memory),
+  [Procedural Memory](https://deepcrew-ai.aayushjoshi.dev/chat/procedural-memory) and
+  [Logging](https://deepcrew-ai.aayushjoshi.dev/operations/logging)
+- [Examples Library](https://deepcrew-ai.aayushjoshi.dev/guides/examples)
+- [Migration Guide (CrewAI / Google ADK)](https://deepcrew-ai.aayushjoshi.dev/guides/migration)
 - [llms.txt](https://deepcrew-ai.aayushjoshi.dev/llms.txt) — machine-readable docs index
 - [CHANGELOG](CHANGELOG.md) · [CONTRIBUTING](CONTRIBUTING.md) · [SECURITY](SECURITY.md) · [Release runbook](RELEASE.md)
 
