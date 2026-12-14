@@ -3,6 +3,15 @@ title: "Changelog"
 description: "What changed in each release."
 ---
 
+## [Unreleased]
+
+### Security
+- The FastAPI router read any `images`/`pdfs` string that was not a URL as a file path on the
+  server, so a client could send local images and PDFs to the model. Only `http(s)` and `data:`
+  URLs are now accepted. Affects `create_stream_router` in 0.7.0 and earlier.
+
+---
+
 ## [0.7.0] — 2026-12-15 — Chat, sandboxes and knowledge
 
 The first release under AGPL-3.0-or-later. New features are opt-in.

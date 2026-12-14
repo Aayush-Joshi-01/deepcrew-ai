@@ -6,7 +6,7 @@ description: "Signatures and docstrings for operations and errors."
 ## LoggingConfig
 
 ```python
-class LoggingConfig(level: int | str = 20, profile: Profile | None = None, format: Literal[text, json] = text, color: bool | None = None, timestamps: bool = True, stream: TextIO | None = None, logger_name: str = deepcrew, propagate: bool = False) -> None
+class LoggingConfig(level: int | str = 20, profile: Profile | None = None, format: Literal['text', 'json'] = 'text', color: bool | None = None, timestamps: bool = True, stream: TextIO | None = None, logger_name: str = 'deepcrew', propagate: bool = False) -> None
 ```
 
 ```text
@@ -21,7 +21,7 @@ deployment always has the last word).
 ## configure_logging
 
 ```python
-configure_logging(profile_or_config: str | LoggingConfig | None = dev, /, **overrides: Any) -> logging.Logger
+configure_logging(profile_or_config: str | LoggingConfig | None = 'dev', /, **overrides: Any) -> logging.Logger
 ```
 
 ```text
@@ -57,7 +57,7 @@ library and application logs identically::
 ## ObservabilityConfig
 
 ```python
-class ObservabilityConfig(otel_endpoint: str | None = None, service_name: str = deepcrew, enabled: bool = True, export_format: Literal[grpc, http] = grpc) -> None
+class ObservabilityConfig(otel_endpoint: str | None = None, service_name: str = 'deepcrew', enabled: bool = True, export_format: Literal['grpc', 'http'] = 'grpc') -> None
 ```
 
 ```text
@@ -67,7 +67,7 @@ OpenTelemetry configuration for deepcrew-ai.
 ## create_stream_router
 
 ```python
-create_stream_router(target: Agent | Orchestrator | WorkflowBuilder, *, path: str = /chat, policy: StreamPolicy | None = None, allow_policy_override: bool = False) -> APIRouter
+create_stream_router(target: Agent | Orchestrator | WorkflowBuilder, *, path: str = '/chat', policy: StreamPolicy | None = None, allow_policy_override: bool = False) -> APIRouter
 ```
 
 ```text
@@ -77,7 +77,8 @@ endpoint (``POST {path}``) plus a non-streaming ``POST {path}/complete``.
 ``target`` may be a bare :class:`~deepcrew.Agent`,
 :class:`~deepcrew.Orchestrator`, or :class:`~deepcrew.WorkflowBuilder`.
 ``WorkflowBuilder`` does not accept multimodal attachments; sending
-``images``/``pdfs`` to a workflow endpoint returns ``422``.
+``images``/``pdfs`` to a workflow endpoint returns ``422``. ``images`` and
+``pdfs`` take ``http(s)`` or ``data:`` URLs only; anything else is ``422``.
 
 Parameters
 ----------
@@ -117,7 +118,7 @@ Input or output broke a guardrail.
 ## OutputParseError
 
 ```python
-class OutputParseError(message: str, raw_text: str = ) -> None
+class OutputParseError(message: str, raw_text: str = '') -> None
 ```
 
 ```text

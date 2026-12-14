@@ -53,32 +53,8 @@ curl -N -X POST http://localhost:8000/chat -H "Content-Type: application/json" -
 | Field | Meaning |
 |---|---|
 | `query` | The user's message. Required. |
-| `images`, `pdfs` | URLs or `data:` URIs. Workflows reject attachments. |
+| `images`, `pdfs` | `http(s)` or `data:` URLs only; anything else is rejected with 422. Workflows reject attachments. |
 | `policy` | Preset name, when overrides are allowed. |
-
-<Warning>
-Any other string in `images` or `pdfs` is treated as a **file path on the server**: the file is read and sent to the model if it is an image or a PDF. Reject such values before they reach the router, for example with a middleware that allows only `https://` and `data:`.
-</Warning>
-
-```python
-import json
-
-from fastapi import Request
-from fastapi.responses import JSONResponse
-
-
-@app.middleware("http")
-async def only_urls(request: Request, call_next):
-    if request.method == "POST":
-        try:
-            body = json.loads(await request.body() or b"{}")
-            sources = [*body.get("images", []), *body.get("pdfs", [])]
-        except (ValueError, TypeError, AttributeError):
-            sources = []
-        if not all(str(s).startswith(("https://", "data:")) for s in sources):
-            return JSONResponse({"detail": "Only https and data URLs"}, status_code=422)
-    return await call_next(request)
-```
 
 ## Response
 
