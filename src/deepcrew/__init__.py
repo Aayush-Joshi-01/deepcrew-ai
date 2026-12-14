@@ -91,6 +91,8 @@ from deepcrew.exceptions import (
     ConversationNotFoundError,
     DeepCrewError,
     DeepCrewMemoryError,
+    GuardrailError,
+    KnowledgeError,
     LoopConvergedError,
     MaxTurnsError,
     MCPError,
@@ -101,7 +103,20 @@ from deepcrew.exceptions import (
     ToolError,
     WorkflowError,
 )
+from deepcrew.guardrails import (
+    FunctionGuardrail,
+    Guardrail,
+    GuardrailResult,
+    Guardrails,
+    LLMGuardrail,
+)
 from deepcrew.hooks import AgentHooks
+from deepcrew.knowledge import (
+    InMemoryVectorStore,
+    Knowledge,
+    SQLiteVectorStore,
+    VectorStore,
+)
 from deepcrew.logging_config import LoggingConfig, configure_logging, get_logger
 from deepcrew.loop import LoopConfig, LoopState, run_agent_loop, search_loop
 from deepcrew.memory import FileMemoryProvider, InMemoryProvider, MemoryProvider
@@ -116,6 +131,7 @@ from deepcrew.models import (
 )
 from deepcrew.observability import ObservabilityConfig
 from deepcrew.orchestrator import Orchestrator
+from deepcrew.planning import PlanningConfig
 from deepcrew.procedural_memory import PlaybookEntry, ProceduralMemory
 from deepcrew.retry import FallbackChain, RetryPolicy
 from deepcrew.runner import resume_agent, run_agent
@@ -209,12 +225,21 @@ __all__ = [
     "FallbackChain",
     "FileArtifactStore",
     "FileMemoryProvider",
+    "FunctionGuardrail",
     "FunctionSkill",
+    "Guardrail",
+    "GuardrailError",
+    "GuardrailResult",
+    "Guardrails",
     "ImagePart",
     "InMemoryArtifactStore",
     "InMemoryChatStore",
     "InMemoryCheckpointer",
     "InMemoryProvider",
+    "InMemoryVectorStore",
+    "Knowledge",
+    "KnowledgeError",
+    "LLMGuardrail",
     "LocalSandbox",
     # Logging
     "LoggingConfig",
@@ -235,6 +260,7 @@ __all__ = [
     "Orchestrator",
     "OrchestratorResult",
     "OutputParseError",
+    "PlanningConfig",
     "PlaybookEntry",
     "PostgresChatStore",
     "ProceduralMemory",
@@ -247,6 +273,7 @@ __all__ = [
     "RunTelemetry",
     "SQLiteChatStore",
     "SQLiteCheckpointer",
+    "SQLiteVectorStore",
     "Sandbox",
     "SandboxError",
     "SandboxManager",
@@ -268,6 +295,7 @@ __all__ = [
     "ToolContext",
     "ToolDef",
     "ToolError",
+    "VectorStore",
     # Verifier
     "Verifier",
     "VerifierConfig",

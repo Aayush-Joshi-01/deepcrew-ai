@@ -49,11 +49,17 @@ dev = [
     "black>=25.1",
     "mypy>=1.11",
     "pytest-cov>=5.0",
+    "pypdf>=5.0",
+    "python-docx>=1.1",
     "pytest-xdist>=3.6",
     "rich>=13.0.0",
     # Code quality engines, imported into SonarQube by sonar/scan.py
     "bandit>=1.7",
     "pylint>=3.2",
+]
+knowledge = [
+    "pypdf>=5.0",
+    "python-docx>=1.1",
 ]
 e2b = [
     "e2b>=2.0",
@@ -113,7 +119,7 @@ py-version = "3.11"
 # Agent, LoopConfig and friends are configuration objects with keyword
 # arguments; splitting them would break the public API.
 max-args = 8
-max-attributes = 25
+max-attributes = 30
 min-public-methods = 1
 
 [tool.ruff]
@@ -141,5 +147,5 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 
 [[tool.mypy.overrides]]
-module = ["litellm.*", "e2b", "e2b.*", "redis.*", "asyncpg.*", "pymongo.*", "opentelemetry.*", "fastapi.*", "yaml", "yaml.*", "rich.*"]
+module = ["litellm.*", "e2b", "e2b.*", "pypdf", "docx", "redis.*", "asyncpg.*", "pymongo.*", "opentelemetry.*", "fastapi.*", "yaml", "yaml.*", "rich.*"]
 ignore_missing_imports = true

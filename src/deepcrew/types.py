@@ -54,6 +54,9 @@ class EventType(StrEnum):
     SANDBOX_START = "sandbox_start"
     SANDBOX_OUTPUT = "sandbox_output"
     SANDBOX_EXIT = "sandbox_exit"
+    GUARDRAIL_FAILED = "guardrail_failed"
+    PLAN_UPDATED = "plan_updated"
+    KNOWLEDGE_RETRIEVED = "knowledge_retrieved"
 
 
 @dataclass

@@ -59,7 +59,7 @@ class _TextTap(asyncio.Queue[StreamEvent | None]):
         if item is not None:
             if item.event is EventType.TEXT_DELTA:
                 self._turn.partial.append(item.data["chunk"])
-            elif item.event is EventType.TOOL_CALL:
+            elif item.event in (EventType.TOOL_CALL, EventType.GUARDRAIL_FAILED):
                 self._turn.partial.clear()
         self._target.put_nowait(item)
 

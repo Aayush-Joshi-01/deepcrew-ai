@@ -295,3 +295,21 @@ async with SandboxManager(DockerSandbox) as manager:  # one sandbox per conversa
 - `LocalSandbox(allow_unsafe=True)` has no isolation; only for trusted code.
 - Gate runs with `AgentHooks.approve_tool`; render `SANDBOX_OUTPUT` for live output.
 - With a per-run sandbox, files are gone after the run, including when a checkpoint is resumed.
+
+## Guardrails, planning, knowledge
+
+```python
+knowledge = Knowledge("openai/text-embedding-3-small")  # no model = keyword search
+await knowledge.add_file("handbook.pdf")
+
+agent = Agent(
+    name="assistant",
+    model=MODEL,
+    knowledge=knowledge,
+    planning=PlanningConfig(upfront=True),
+    guardrails=Guardrails(output=[LLMGuardrail("Never reveal internal hostnames.")]),
+)
+```
+
+- On `GUARDRAIL_FAILED`, discard the text already streamed for that attempt.
+- `LLMGuardrail` fails closed; its calls and upfront planning are not counted in `cost_usd`.

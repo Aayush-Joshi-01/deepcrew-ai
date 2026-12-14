@@ -16,10 +16,13 @@ if TYPE_CHECKING:
     from deepcrew.artifacts import ArtifactStore
     from deepcrew.context import ContextManager
     from deepcrew.episodic_memory import EpisodicMemory
+    from deepcrew.guardrails import Guardrails
     from deepcrew.hooks import AgentHooks
+    from deepcrew.knowledge import Knowledge
     from deepcrew.loop import LoopConfig
     from deepcrew.mcp.base import MCPClient
     from deepcrew.memory.base import MemoryProvider
+    from deepcrew.planning import PlanningConfig
     from deepcrew.procedural_memory import ProceduralMemory
     from deepcrew.retry import FallbackChain, RetryPolicy
     from deepcrew.sandbox import CodeExecutionConfig
@@ -106,6 +109,12 @@ class Agent:
     code_execution:
         Optional ``CodeExecutionConfig``. When set, the agent gets tools to run
         code and manage files in a sandbox. Off by default.
+    guardrails:
+        Optional ``Guardrails`` checking the request and the final answer.
+    planning:
+        Optional ``PlanningConfig``. The model keeps a to-do list of its work.
+    knowledge:
+        Optional ``Knowledge``. The model can search its documents and cite them.
     """
 
     name: str
@@ -132,6 +141,9 @@ class Agent:
     follow_up_questions: int = 0
     artifacts: ArtifactStore | None = field(default=None)
     code_execution: CodeExecutionConfig | None = field(default=None)
+    guardrails: Guardrails | None = field(default=None)
+    planning: PlanningConfig | None = field(default=None)
+    knowledge: Knowledge | None = field(default=None)
 
     async def get_tool_defs(self) -> list[ToolDef]:
         """Discover and merge tools from all attached MCP servers, Python functions, and skills."""

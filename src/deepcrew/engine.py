@@ -21,11 +21,13 @@ import litellm
 from deepcrew.artifacts import artifact_tool_defs
 from deepcrew.content import extract_text
 from deepcrew.episodic_memory import Episode
-from deepcrew.exceptions import MaxTurnsError
+from deepcrew.exceptions import GuardrailError, MaxTurnsError
+from deepcrew.guardrails import first_failure
 from deepcrew.llm_stream import Reply, ReplyReader
 from deepcrew.logging_config import elapsed_ms, get_logger
 from deepcrew.models.catalog import estimate_cost, get_model_info
 from deepcrew.observability import agent_span, llm_span, tool_span
+from deepcrew.planning import draft_plan, plan_tool_def, render_plan
 from deepcrew.prompting import Prompt, build_prompt
 from deepcrew.retry import with_retry_and_fallback
 from deepcrew.sandbox.tools import code_tools
@@ -91,6 +93,7 @@ class _AgentRun:
         self.produced: list[dict[str, Any]] = []
         self.answer = Reply()
         self.turn = 0
+        self.rejections = 0
         self.recorder: RunRecorder | None = None
         # Tool calls of the current turn, and the results known so far by position.
         self.pending: list[dict[str, Any]] = []
@@ -102,6 +105,7 @@ class _AgentRun:
             "history": self.prompt.history,
             "produced": self.produced,
             "turn": self.turn,
+            "rejections": self.rejections,
             "follow_ups": self.prompt.follow_ups,
             "episodes_recalled": self.prompt.episodes_recalled,
             "query": self.prompt.query,
@@ -121,6 +125,7 @@ class _AgentRun:
         )
         self.produced = state["produced"]
         self.turn = state["turn"]
+        self.rejections = state.get("rejections", 0)
         self.totals = _Totals(**state["totals"])
         self.answer = Reply(**state["answer"])
         if state["pending"]:
@@ -144,7 +149,7 @@ class _AgentRun:
         """Take turns until the model answers or ``max_turns`` is spent."""
         for turn in range(self.turn + 1, self.agent.max_turns + 1):
             self.turn = turn
-            if await self._turn(turn):
+            if await self._turn(turn) and await self._accept_answer():
                 return
         log.error(
             "max_turns exhausted",
@@ -155,6 +160,74 @@ class _AgentRun:
         raise MaxTurnsError(
             f"Agent {self.agent_id!r} reached max_turns={self.agent.max_turns} without finishing"
         )
+
+    async def check_input(self, messages: list[dict[str, Any]]) -> None:
+        """Refuse the request before any model sees it."""
+        rails = self.agent.guardrails
+        if not rails or not rails.input:
+            return
+        request = _last_user_text(messages)
+        failure = await first_failure(rails.input, request, self.agent.model)
+        if failure:
+            await self._rejected("input", failure, will_retry=False)
+            raise GuardrailError(*failure, "input")
+
+    async def _accept_answer(self) -> bool:
+        """False if the answer was sent back to the model with feedback."""
+        rails = self.agent.guardrails
+        if not rails or not rails.output:
+            return True
+        failure = await first_failure(rails.output, self.answer.text, self.agent.model)
+        if not failure:
+            return True
+        will_retry = self.rejections < rails.max_retries
+        await self._rejected("output", failure, will_retry=will_retry)
+        if not will_retry:
+            raise GuardrailError(*failure, "output")
+        self.rejections += 1
+        # In history only: rejected attempts never reach the transcript.
+        self.prompt.history.extend(
+            [
+                {"role": "assistant", "content": self.answer.text},
+                {
+                    "role": "user",
+                    "content": f"That answer was rejected: {failure[1]} Write it again.",
+                },
+            ]
+        )
+        await self.checkpoint()
+        return False
+
+    async def _rejected(self, stage: str, failure: tuple[str, str], *, will_retry: bool) -> None:
+        data: dict[str, Any] = {
+            "stage": stage,
+            "guardrail": failure[0],
+            "feedback": failure[1],
+            "will_retry": will_retry,
+        }
+        log.warning(
+            "guardrail failed",
+            event=EventType.GUARDRAIL_FAILED.value,
+            agent_id=self.agent_id,
+            stage=stage,
+            guardrail=failure[0],
+        )
+        await self.emit(EventType.GUARDRAIL_FAILED, data)
+
+    async def plan_ahead(self, messages: list[dict[str, Any]]) -> None:
+        """Draft the plan before the first turn, when asked to."""
+        config = self.agent.planning
+        if not config or not config.upfront:
+            return
+        plan = await draft_plan(config, _last_user_text(messages), self.agent.model)
+        if not plan:
+            return
+        note = (
+            f"Your plan for this request:\n{render_plan(plan)}\nKeep it current with update_plan."
+        )
+        at = len(self.prompt.history) - len(messages)
+        self.prompt.history.insert(at, {"role": "system", "content": note})
+        await self.emit(EventType.PLAN_UPDATED, {"steps": plan})
 
     async def _turn(self, turn: int) -> bool:
         """One model call and its tools. True once the model has answered."""
@@ -386,10 +459,7 @@ async def run_agent_turns(  # pylint: disable=too-many-arguments  # mirrors run_
     agent_id = agent_id or agent.name
     if tool_defs is None:
         tool_defs = await agent.get_tool_defs()
-    if agent.context is not None:
-        tool_defs = [*tool_defs, *agent.context.tool_defs()]
-    if agent.artifacts is not None:
-        tool_defs = [*tool_defs, *artifact_tool_defs(agent.artifacts)]
+    tool_defs = [*tool_defs, *_feature_tools(agent)]
 
     async with code_tools(agent.code_execution) as sandbox_tools:
         run = _AgentRun(agent, agent_id, [*tool_defs, *sandbox_tools], queue, observability)
@@ -400,6 +470,20 @@ async def run_agent_turns(  # pylint: disable=too-many-arguments  # mirrors run_
         query = _last_user_text(messages or run.prompt.history) or run.prompt.query
         await record_agent_episode(agent.episodic_memory, result, query, queue)
     return result
+
+
+def _feature_tools(agent: Agent) -> list[ToolDef]:
+    """Tools that come from the agent's optional features."""
+    tools: list[ToolDef] = []
+    if agent.context is not None:
+        tools.extend(agent.context.tool_defs())
+    if agent.artifacts is not None:
+        tools.extend(artifact_tool_defs(agent.artifacts))
+    if agent.planning is not None:
+        tools.append(plan_tool_def())
+    if agent.knowledge is not None:
+        tools.append(agent.knowledge.tool_def())
+    return tools
 
 
 async def _drive(
@@ -414,7 +498,9 @@ async def _drive(
     if resumed:
         run.restore(resumed.state)
     else:
+        await run.check_input(messages)
         run.prompt = await build_prompt(agent, messages, agent_id, queue)
+        await run.plan_ahead(messages)
     if transcript is not None:
         transcript.extend(run.produced)
         run.produced = transcript

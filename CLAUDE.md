@@ -33,6 +33,9 @@ visibility (`StreamPolicy`).
   saves after each reply and tool result, `runner.resume_agent` continues a run.
 - `src/deepcrew/sandbox/` — `Sandbox` (Docker, E2B, local), `SandboxManager` and the code
   tools behind `Agent(code_execution=...)`. A sandbox never silently downgrades its isolation.
+- `src/deepcrew/guardrails.py` / `planning.py` — input/output checks with retry, and the
+  `update_plan` to-do tool.
+- `src/deepcrew/knowledge/` — loaders, chunking, vector stores and `search_knowledge`.
 - `src/deepcrew/context/` — `ContextManager` and compaction strategies; the unit of compaction is
   a tool call together with its results.
 - `src/deepcrew/orchestrator.py` — `Orchestrator`: NIA (Navigator & Intelligence Allocator), the

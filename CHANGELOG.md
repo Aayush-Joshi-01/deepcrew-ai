@@ -10,6 +10,14 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Guardrails**: `Agent(guardrails=Guardrails(input=, output=))` with `FunctionGuardrail` or
+  `LLMGuardrail`. A rejected answer is retried with feedback (`GUARDRAIL_FAILED` event), then
+  raises `GuardrailError`.
+- **Planning**: `Agent(planning=PlanningConfig())` adds an `update_plan` to-do tool and
+  `PLAN_UPDATED` events; `upfront=True` drafts the plan before the run.
+- **Knowledge (RAG)**: `Agent(knowledge=Knowledge(...))` searches documents and cites passages.
+  Text, Markdown, CSV and HTML, plus PDF and Word with the `knowledge` extra; embeddings via
+  LiteLLM or keyword search; in-memory and SQLite stores.
 - **Code execution**: `Agent(code_execution=CodeExecutionConfig())` gives the agent tools to run
   Python and shell commands and manage files. `DockerSandbox` (no network, non-root, read-only
   root, resource limits), `E2BSandbox` (`e2b` extra) or `LocalSandbox` (no isolation, needs
