@@ -1,8 +1,8 @@
 name: CI
 
 # Runs only when code that can actually break the build changes.
-# pages/**, *.md and examples/** commits intentionally do NOT trigger CI. The
-# Mintlify site in docs/ does, so it is validated before it is published.
+# *.md and examples/** commits intentionally do NOT trigger CI. The Mintlify site
+# in docs/ does, so it is validated before it is published.
 on:
   push:
     branches: [main]

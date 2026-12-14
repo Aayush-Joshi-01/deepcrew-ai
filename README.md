@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="pages/assets/logo-readme.svg" width="72" height="72" alt="deepcrew-ai logo" />
+  <img src="docs/images/logo.svg" width="72" height="72" alt="deepcrew-ai logo" />
 </p>
 
 <h1 align="center">deepcrew-ai</h1>

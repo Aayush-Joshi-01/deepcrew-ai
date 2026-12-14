@@ -22,7 +22,7 @@
 - [ ] `pytest` passes
 - [ ] Added or updated tests covering this change
 - [ ] Tests do not call any live LLM API (`litellm.acompletion` is mocked)
-- [ ] Updated documentation in `pages/` **and** its Markdown twin in `pages/md/`, if user-facing
+- [ ] Updated documentation in `docs/`, if user-facing
 - [ ] Any new optional dependency is lazily imported
 
 ## Notes for the reviewer

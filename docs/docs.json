@@ -250,5 +250,10 @@
       "claude",
       "cursor"
     ]
+  },
+  "seo": {
+    "metatags": {
+      "canonical": "https://deepcrew-ai.aayushjoshi.dev"
+    }
   }
 }

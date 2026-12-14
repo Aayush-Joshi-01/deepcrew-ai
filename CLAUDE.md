@@ -124,13 +124,6 @@ CI (`.github/workflows/ci.yml`) runs lint (ruff + black + mypy + a version-consi
   `docs/changelog.mdx` are generated: run `python .github/scripts/gen_docs_reference.py` after changing
   public signatures, docstrings or `CHANGELOG.md` (CI checks). Feature pages open with a
   `<Prompt>` block an AI assistant can be given. Preview with `mint dev` from `docs/`.
-- The old GitHub Pages site under `pages/` stays only until Mintlify serves the custom domain;
-  document new features in `docs/`.
-- The old site is hand-written static HTML under `pages/` (no site generator, kept
-  separate from repository documentation like this file) with markdown twins under `pages/md/`
-  for the "copy page as Markdown" feature — update both together. Each feature has its own page
-  under `pages/guides/` (no version split) with a "Copy prompt" button that copies a ready-to-use
-  AI implementation prompt.
 
 ## Where to look first
 
@@ -145,4 +138,4 @@ CI (`.github/workflows/ci.yml`) runs lint (ruff + black + mypy + a version-consi
 - Adding a new stream event → `types.py` (enum member) + the emission site + `stream.py`'s preset
   sets if it should show up under `StreamPolicy.standard()`.
 - Anything about how implementers should *use* the library → see
-  `.claude/skills/deepcrew/SKILL.md` and `pages/md/migration.md`.
+  `.claude/skills/deepcrew/SKILL.md` and `docs/guides/migration.mdx`.
