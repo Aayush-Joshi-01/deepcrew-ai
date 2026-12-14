@@ -530,7 +530,7 @@ additions are opt-in and fully backward compatible — an unconfigured `LoopConf
 [0.7.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.4.0...v0.6.0
-[0.4.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/releases/tag/v0.1.0
+[0.4.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/416bb1d...v0.4.0
+[0.3.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/a05f644...416bb1d
+[0.2.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/4c5a6c9...a05f644
+[0.1.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/tree/4c5a6c9
