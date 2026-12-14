@@ -1,0 +1,37 @@
+---
+title: "Agents"
+description: "A model, its instructions, and the abilities you switch on."
+---
+
+An `Agent` holds configuration. `run_agent` runs its loop: the model replies, requested tools run in parallel, and the loop repeats until the model answers.
+
+```python
+from deepcrew import Agent, run_agent
+
+agent = Agent(
+    name="researcher",
+    model="anthropic/claude-sonnet-4-5",
+    system_prompt="You answer with short, sourced facts.",
+    max_turns=8,
+)
+result = await run_agent(agent, [{"role": "user", "content": "Why is the sky blue?"}])
+print(result.text, result.input_tokens, result.cost_usd)
+```
+
+`model` is any LiteLLM model string. `AgentResult.messages` holds the run's transcript, ready to append to your history.
+
+## Optional abilities
+
+Each is off until you set it.
+
+| Field | Gives the agent |
+|---|---|
+| `tools`, `mcps`, `skills` | [Tools](/tools/overview) it can call |
+| `context` | [Context compaction](/chat/context-compaction) |
+| `artifacts` | [Versioned documents](/chat/artifacts) |
+| `code_execution` | [A sandbox](/code-execution/overview) |
+| `knowledge` | [Document search with citations](/concepts/knowledge) |
+| `planning` | [A visible to-do list](/concepts/planning) |
+| `guardrails` | [Checks on input and output](/concepts/guardrails) |
+| `response_model` | [Structured output](/concepts/structured-output) |
+| `hooks` | [Tool approval](/concepts/hooks) |

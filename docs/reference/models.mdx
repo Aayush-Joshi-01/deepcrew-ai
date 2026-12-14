@@ -1,0 +1,157 @@
+---
+title: "Models and telemetry"
+description: "Signatures and docstrings for models and telemetry."
+---
+
+## ModelInfo
+
+```python
+class ModelInfo(id: str, provider: str | None = None, mode: str | None = None, context_window: int | None = None, max_output_tokens: int | None = None, input_cost_per_token: float | None = None, output_cost_per_token: float | None = None, capabilities: frozenset[str] = frozenset(), supported_params: tuple[str, ...] = (), source: str = unknown) -> None
+```
+
+```text
+What is known about one model. Unknown values are None.
+```
+
+```python
+def supports(self, capability: str) -> bool
+def to_dict(self) -> dict[str, Any]
+```
+
+## get_model_info
+
+```python
+get_model_info(model: str) -> ModelInfo
+```
+
+```text
+Metadata for a LiteLLM model string. Never raises.
+```
+
+## list_models
+
+```python
+async list_models(provider: str, *, live: bool = True, api_key: str | None = None, api_base: str | None = None, mode: str | None = chat, ttl: float = 3600.0) -> list[ModelInfo]
+```
+
+```text
+Models offered by ``provider``, with their metadata.
+
+With ``live=True`` the provider's models API is asked (using ``api_key`` or
+the provider's environment variable). If the provider has no such API, or
+the call fails, LiteLLM's bundled list is returned instead and each entry's
+``source`` says so. ``mode`` filters by model type (``"chat"``,
+``"embedding"``, ...); models of unknown type are kept. Results are cached
+for ``ttl`` seconds.
+```
+
+## list_providers
+
+```python
+list_providers() -> list[str]
+```
+
+```text
+Every provider id LiteLLM can route to.
+```
+
+## register_model
+
+```python
+register_model(model: str, *, context_window: int | None = None, max_output_tokens: int | None = None, input_cost_per_token: float | None = None, output_cost_per_token: float | None = None, capabilities: Iterable[str] = (), mode: str = chat) -> ModelInfo
+```
+
+```text
+Declare a model LiteLLM does not know (local, fine-tuned, proxied) or override one.
+```
+
+## count_tokens
+
+```python
+count_tokens(model: str, messages: list[dict[str, Any]] | None = None, *, text: str | None = None, tools: list[dict[str, Any]] | None = None) -> int
+```
+
+```text
+Tokens in ``messages`` (or ``text``) for ``model``.
+
+Falls back to roughly four characters per token if no tokenizer works.
+```
+
+## estimate_cost
+
+```python
+estimate_cost(model: str, input_tokens: int, output_tokens: int, *, usage: Any = None) -> float | None
+```
+
+```text
+Estimated USD cost of one call, or None if the model has no known pricing.
+
+Pass LiteLLM's ``usage`` object to account for cached-token discounts.
+```
+
+## RunTelemetry
+
+```python
+class RunTelemetry(llm_calls: list[LLMCall] = <factory>, tool_calls: list[ToolCallRecord] = <factory>) -> None
+```
+
+```text
+Collects LLM and tool call records from :class:`StreamEvent`\ s.
+```
+
+```python
+def observe(self, event: StreamEvent) -> None
+def wrap(self, stream: AsyncGenerator[StreamEvent, None]) -> AsyncGenerator[StreamEvent, None]
+def summary(self) -> dict[str, Any]
+def to_dict(self) -> dict[str, Any]
+```
+
+## EventType
+
+```text
+Every kind of event a run can emit.
+```
+
+## StreamEvent
+
+```python
+class StreamEvent(event: EventType, data: dict[str, Any], agent_id: str = ) -> None
+```
+
+```text
+A single event emitted during agent execution.
+```
+
+```python
+def to_sse(self) -> str
+def to_dict(self) -> dict[str, Any]
+```
+
+## StreamPolicy
+
+```python
+class StreamPolicy(include: frozenset[EventType] | None = None, exclude: frozenset[EventType] = <factory>) -> None
+```
+
+```text
+Controls which :class:`EventType`\ s are visible on a stream.
+
+``include=None`` (the default) means "no include filter" -- every event
+type passes, subject only to ``exclude``. Use the presets for common
+cases, or build a fully custom policy directly::
+
+    StreamPolicy.chat()       # response text only, for simple chatbots
+    StreamPolicy.standard()   # + tool calls and agent/step lifecycle
+    StreamPolicy.verbose()    # everything, for technical/debug UIs
+    StreamPolicy(include={EventType.TEXT_DELTA, EventType.TOOL_CALL})
+
+Filtering via :func:`filter_stream` is purely a view over the event
+stream -- it never affects execution, logging, or OpenTelemetry spans.
+```
+
+```python
+def allows(self, event_type: EventType) -> bool
+def chat(cls) -> StreamPolicy
+def standard(cls) -> StreamPolicy
+def verbose(cls) -> StreamPolicy
+```

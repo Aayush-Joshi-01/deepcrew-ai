@@ -1,0 +1,143 @@
+---
+title: "Code execution"
+description: "Signatures and docstrings for code execution."
+---
+
+## CodeExecutionConfig
+
+```python
+class CodeExecutionConfig(factory: Callable[[], Sandbox] = <class deepcrew.sandbox.docker.DockerSandbox>, sandbox: Sandbox | None = None, manager: SandboxManager | None = None, session_key: str = default) -> None
+```
+
+```text
+How an agent may run code. ``Agent(code_execution=CodeExecutionConfig())``.
+
+The sandbox's lifetime follows from what is set:
+
+- ``sandbox``: use this existing one; the agent never closes it.
+- ``manager``: one per ``session_key``, kept between runs
+  (``ChatSession`` uses the conversation id).
+- neither: a new one from ``factory`` for each run, closed when it ends.
+
+Use ``AgentHooks.approve_tool`` to require approval before code runs.
+```
+
+## Sandbox
+
+```python
+class Sandbox(*, timeout: float = 60.0, max_output_chars: int = 30000) -> None
+```
+
+```text
+A workspace where code runs. Started on first use; call :meth:`close` when done.
+
+A sandbox that cannot provide its isolation raises ``SandboxError``. It
+never falls back to a weaker one.
+```
+
+```python
+async def start(self) -> None
+async def close(self) -> None
+async def exec(self, command: str, *, timeout: float | None = None, on_output: OutputHandler | None = None) -> ExecResult
+async def run_python(self, code: str, *, timeout: float | None = None, on_output: OutputHandler | None = None) -> ExecResult
+async def install(self, packages: list[str], *, on_output: OutputHandler | None = None) -> ExecResult
+async def write_file(self, path: str, content: str) -> None
+async def read_file(self, path: str) -> str
+async def list_files(self, path: str = .) -> list[str]
+```
+
+## DockerSandbox
+
+```python
+class DockerSandbox(image: str = python:3.12-slim, *, network: bool = False, limits: DockerLimits | None = None, timeout: float = 60.0, max_output_chars: int = 30000) -> None
+```
+
+```text
+A container per sandbox, with its own workspace volume.
+
+By default it has no network, runs as a non-root user on a read-only root
+filesystem with all capabilities dropped, and is limited in memory, CPU and
+process count. Nothing from the host is mounted. ``network=True`` allows
+outbound access, which ``install`` needs.
+```
+
+```python
+def attach(cls, container: str, *, timeout: float = 60.0) -> DockerSandbox
+def run_args(self) -> list[str]
+```
+
+## DockerLimits
+
+```python
+class DockerLimits(memory: str = 512m, cpus: float = 1.0, pids: int = 128, user: str = 1000:1000) -> None
+```
+
+```text
+What the container may use.
+```
+
+## E2BSandbox
+
+```python
+class E2BSandbox(*, api_key: str | None = None, template: str | None = None, network: bool = False, lifetime: int = 900, timeout: float = 60.0, max_output_chars: int = 30000) -> None
+```
+
+```text
+A microVM hosted by E2B. Needs ``E2B_API_KEY`` or ``api_key``.
+
+Internet access is off unless ``network=True``. ``lifetime`` is how long
+E2B keeps the machine before removing it on its own, in seconds.
+```
+
+```python
+def attach(cls, sandbox_id: str, *, api_key: str | None = None, timeout: float = 60.0) -> E2BSandbox
+```
+
+## LocalSandbox
+
+```python
+class LocalSandbox(*, allow_unsafe: bool = False, root: str | Path | None = None, timeout: float = 60.0, max_output_chars: int = 30000) -> None
+```
+
+```text
+A scratch folder and virtual environment on the host.
+
+**This is not a security boundary.** Code run here can read and change
+anything your user account can, including over the network. It exists for
+trusted code and development, and requires ``allow_unsafe=True``. Use
+:class:`~deepcrew.DockerSandbox` or :class:`~deepcrew.E2BSandbox` otherwise.
+```
+
+## SandboxManager
+
+```python
+class SandboxManager(factory: Callable[[], Sandbox], *, idle_timeout: float = 900.0) -> None
+```
+
+```text
+Keeps one sandbox per key (for example a conversation id).
+
+A sandbox unused for ``idle_timeout`` seconds is closed. Call
+:meth:`close_all` when the application shuts down, or use ``async with``.
+```
+
+```python
+def use(self, key: str) -> AsyncIterator[Sandbox]
+async def close(self, key: str) -> None
+async def reap(self) -> None
+async def close_all(self) -> None
+```
+
+## ExecResult
+
+```python
+class ExecResult(stdout: str = , stderr: str = , exit_code: int = 0, timed_out: bool = False) -> None
+```
+
+```text
+What one command or snippet did.
+```
+
+```python
+def render(self) -> str
+```

@@ -262,9 +262,9 @@ pass `-v` / `--log-profile dev` / `--log-json`.
 
 ## Further reading
 
-- `pages/md/migration.md` — mapping from CrewAI / Google ADK concepts to deepcrew equivalents.
-- `pages/guides/streampolicy.html` — full `StreamPolicy` reference.
-- `pages/guides/fastapi.html` — the FastAPI SSE integration.
+- `docs/guides/migration.mdx` — mapping from CrewAI / Google ADK concepts to deepcrew equivalents.
+- `docs/operations/streampolicy.mdx` — full `StreamPolicy` reference.
+- `docs/operations/fastapi.mdx` — the FastAPI SSE integration.
 - `examples/` — runnable end-to-end scripts for every recipe above.
 
 ## Artifacts and checkpoints

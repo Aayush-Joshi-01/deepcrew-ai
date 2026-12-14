@@ -1,0 +1,19 @@
+---
+title: "MCP servers"
+description: "Use tools from Model Context Protocol servers."
+---
+
+Three transports are available: `StdioMCP`, `HTTPMCP` (streamable HTTP) and `SSEMCP` (legacy).
+
+```python
+from deepcrew import Agent, run_agent
+from deepcrew.mcp import StdioMCP
+
+async with StdioMCP("npx", ["-y", "@modelcontextprotocol/server-filesystem", "."]) as files:
+    agent = Agent(name="a", model="openai/gpt-4o-mini", mcps=[files])
+    result = await run_agent(agent, [{"role": "user", "content": "List the files here."}])
+```
+
+`MCPManager` presents several servers as one set of tools. The full script is `examples/mcp_example.py`.
+
+<Warning>An MCP server runs with its own permissions. Connect only to servers you trust.</Warning>

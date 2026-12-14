@@ -1,0 +1,46 @@
+---
+title: "Quickstart"
+description: "Install deepcrew and run your first agent with a tool."
+---
+
+<Steps>
+  <Step title="Install">
+    ```bash
+    pip install deepcrew-ai
+    ```
+  </Step>
+  <Step title="Set an API key">
+    Set the variable for your provider, for example `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`.
+  </Step>
+  <Step title="Run an agent">
+    ```python
+    import asyncio
+
+    from deepcrew import Agent, run_agent, tool
+
+
+    @tool
+    def add(a: int, b: int) -> int:
+        """Add two numbers."""
+        return a + b
+
+
+    async def main() -> None:
+        agent = Agent(name="assistant", model="openai/gpt-4o-mini", tools=[add])
+        result = await run_agent(agent, [{"role": "user", "content": "What is 19 + 23?"}])
+        print(result.text)
+
+
+    asyncio.run(main())
+    ```
+  </Step>
+</Steps>
+
+## Next
+
+<Columns cols={2}>
+  <Card title="Agents" href="/concepts/agents">What an agent is made of.</Card>
+  <Card title="Chat sessions" href="/chat/sessions">Stored, multi-turn conversations.</Card>
+  <Card title="Code execution" href="/code-execution/overview">Let an agent run code in a sandbox.</Card>
+  <Card title="Multi-agent" href="/multi-agent/orchestrator">Route and combine several agents.</Card>
+</Columns>

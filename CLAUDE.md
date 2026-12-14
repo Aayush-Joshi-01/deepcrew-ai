@@ -120,7 +120,13 @@ CI (`.github/workflows/ci.yml`) runs lint (ruff + black + mypy + a version-consi
   never at module import time. A bare `pip install deepcrew-ai` must always import cleanly.
 - Version is duplicated in `pyproject.toml` (`[project].version`) and
   `src/deepcrew/__init__.py` (`__version__`) — keep them in sync; CI checks this.
-- The GitHub Pages site is hand-written static HTML under `pages/` (no site generator, kept
+- The docs site is Mintlify, under `docs/` (`docs.json` + MDX). `docs/reference/` and
+  `docs/changelog.mdx` are generated: run `python .github/scripts/gen_docs_reference.py` after changing
+  public signatures, docstrings or `CHANGELOG.md` (CI checks). Feature pages open with a
+  `<Prompt>` block an AI assistant can be given. Preview with `mint dev` from `docs/`.
+- The old GitHub Pages site under `pages/` stays only until Mintlify serves the custom domain;
+  document new features in `docs/`.
+- The old site is hand-written static HTML under `pages/` (no site generator, kept
   separate from repository documentation like this file) with markdown twins under `pages/md/`
   for the "copy page as Markdown" feature — update both together. Each feature has its own page
   under `pages/guides/` (no version split) with a "Copy prompt" button that copies a ready-to-use

@@ -1,0 +1,192 @@
+---
+title: "Chat and context"
+description: "Signatures and docstrings for chat and context."
+---
+
+## ChatSession
+
+```python
+class ChatSession(agent: Agent, store: ChatStore | None = None, *, context: ContextManager | None = None) -> None
+```
+
+```text
+Create, continue, branch, compact and export conversations.
+```
+
+```python
+async def create(self, *, title: str | None = None, model: str | None = None, system_prompt: str | None = None) -> Conversation
+async def get(self, conversation_id: str) -> Conversation
+async def list_conversations(self, query: str | None = None, limit: int = 50, offset: int = 0) -> list[Conversation]
+async def rename(self, conversation_id: str, title: str) -> Conversation
+async def set_model(self, conversation_id: str, model: str | None) -> Conversation
+async def delete(self, conversation_id: str) -> None
+async def history(self, conversation_id: str) -> list[ChatMessage]
+async def siblings(self, conversation_id: str, message_id: str) -> list[ChatMessage]
+async def switch_branch(self, conversation_id: str, message_id: str) -> Conversation
+async def fork(self, conversation_id: str, message_id: str) -> Conversation
+async def export(self, conversation_id: str, fmt: str = markdown) -> str
+def stream(self, conversation_id: str, content: str, *, attachments: list[ContentPart] | None = None, policy: StreamPolicy | None = None) -> AsyncGenerator[StreamEvent, None]
+def edit(self, conversation_id: str, message_id: str, content: str, *, policy: StreamPolicy | None = None) -> AsyncGenerator[StreamEvent, None]
+def regenerate(self, conversation_id: str, *, policy: StreamPolicy | None = None) -> AsyncGenerator[StreamEvent, None]
+async def send(self, conversation_id: str, content: str, *, attachments: list[ContentPart] | None = None) -> AgentResult
+async def compact(self, conversation_id: str) -> CompactionResult
+```
+
+## Conversation
+
+```python
+class Conversation(id: str = <factory>, title: str | None = None, model: str | None = None, system_prompt: str | None = None, head_id: str | None = None, created_at: float = <factory>, updated_at: float = <factory>, metadata: dict[str, Any] = <factory>) -> None
+```
+
+```text
+One chat thread. ``head_id`` is the last message of the branch being shown.
+```
+
+## ChatMessage
+
+```python
+class ChatMessage(conversation_id: str, message: dict[str, Any], parent_id: str | None = None, kind: Literal[message, summary] = message, id: str = <factory>, created_at: float = <factory>, metadata: dict[str, Any] = <factory>) -> None
+```
+
+```text
+A stored message. Messages form a tree through ``parent_id``; editing or
+regenerating adds a sibling instead of overwriting.
+
+``kind="summary"`` records a compaction: its ``parent_id`` is the last
+message it covers, and it is never part of a branch itself.
+```
+
+## ChatStore
+
+```python
+class ChatStore()
+```
+
+```text
+Where conversations live. Implementations must return copies, not live objects.
+```
+
+```python
+async def save_conversation(self, conversation: Conversation) -> None
+async def get_conversation(self, conversation_id: str) -> Conversation | None
+async def list_conversations(self, query: str | None = None, limit: int = 50, offset: int = 0) -> list[Conversation]
+async def delete_conversation(self, conversation_id: str) -> None
+async def add_message(self, message: ChatMessage) -> None
+async def get_messages(self, conversation_id: str) -> list[ChatMessage]
+```
+
+## InMemoryChatStore
+
+```python
+class InMemoryChatStore() -> None
+```
+
+```text
+Keeps everything in process memory; for tests and throwaway sessions.
+```
+
+```python
+async def save_conversation(self, conversation: Conversation) -> None
+async def get_conversation(self, conversation_id: str) -> Conversation | None
+async def list_conversations(self, query: str | None = None, limit: int = 50, offset: int = 0) -> list[Conversation]
+async def delete_conversation(self, conversation_id: str) -> None
+async def add_message(self, message: ChatMessage) -> None
+async def get_messages(self, conversation_id: str) -> list[ChatMessage]
+```
+
+## SQLiteChatStore
+
+```python
+class SQLiteChatStore(path: str | Path) -> None
+```
+
+```text
+Durable store in a single database file.
+```
+
+```python
+async def save_conversation(self, conversation: Conversation) -> None
+async def get_conversation(self, conversation_id: str) -> Conversation | None
+async def list_conversations(self, query: str | None = None, limit: int = 50, offset: int = 0) -> list[Conversation]
+async def delete_conversation(self, conversation_id: str) -> None
+async def add_message(self, message: ChatMessage) -> None
+async def get_messages(self, conversation_id: str) -> list[ChatMessage]
+```
+
+## PostgresChatStore
+
+```python
+class PostgresChatStore(dsn: str | None = None, *, pool: Any | None = None) -> None
+```
+
+```text
+Store conversations in PostgreSQL.
+
+Pass a connection ``dsn``, or an existing ``asyncpg`` ``pool`` that you own.
+Tables are created on first use.
+```
+
+```python
+async def save_conversation(self, conversation: Conversation) -> None
+async def get_conversation(self, conversation_id: str) -> Conversation | None
+async def list_conversations(self, query: str | None = None, limit: int = 50, offset: int = 0) -> list[Conversation]
+async def delete_conversation(self, conversation_id: str) -> None
+async def add_message(self, message: ChatMessage) -> None
+async def get_messages(self, conversation_id: str) -> list[ChatMessage]
+async def aclose(self) -> None
+```
+
+## MongoChatStore
+
+```python
+class MongoChatStore(url: str | None = None, *, database_name: str = deepcrew, database: Any | None = None) -> None
+```
+
+```text
+Store conversations in MongoDB.
+
+Pass a connection ``url``, or an existing async ``database`` that you own.
+```
+
+```python
+async def save_conversation(self, conversation: Conversation) -> None
+async def get_conversation(self, conversation_id: str) -> Conversation | None
+async def list_conversations(self, query: str | None = None, limit: int = 50, offset: int = 0) -> list[Conversation]
+async def delete_conversation(self, conversation_id: str) -> None
+async def add_message(self, message: ChatMessage) -> None
+async def get_messages(self, conversation_id: str) -> list[ChatMessage]
+async def aclose(self) -> None
+```
+
+## ContextManager
+
+```python
+class ContextManager(config: ContextConfig | None = None, strategies: list[CompactionStrategy] | None = None) -> None
+```
+
+```text
+Applies compaction strategies in order until the history fits.
+```
+
+```python
+def tool_defs(self) -> list[ToolDef]
+def budget(self, model: str) -> int | None
+async def prepare(self, messages: list[Message], model: str, *, tools: list[dict[str, Any]] | None = None, queue: asyncio.Queue[StreamEvent | None] | None = None, agent_id: str = ) -> CompactionResult
+async def compact(self, messages: list[Message], model: str, *, tools: list[dict[str, Any]] | None = None, queue: asyncio.Queue[StreamEvent | None] | None = None, agent_id: str = , allow_drop: bool = False) -> CompactionResult
+```
+
+## ContextConfig
+
+```python
+class ContextConfig(max_context_tokens: int | None = None, reserve_output_tokens: int | None = None, trigger_ratio: float = 0.8, target_ratio: float = 0.6, keep_recent: int = 6, summary_model: str | None = None) -> None
+```
+
+```text
+When and how far to compact.
+
+``max_context_tokens`` defaults to the model's window from the catalog; with
+neither, automatic compaction stays off. Compaction starts above
+``trigger_ratio`` of the space left for input and stops below
+``target_ratio``. The latest ``keep_recent`` message groups are never
+summarised or dropped.
+```
