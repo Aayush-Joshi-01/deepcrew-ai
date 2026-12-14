@@ -21,7 +21,7 @@ from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
 from typing import Any
 
-from .types import EventType, StreamEvent
+from deepcrew.types import EventType, StreamEvent
 
 
 @dataclass

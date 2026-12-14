@@ -5,10 +5,10 @@ from __future__ import annotations
 import argparse
 import asyncio
 
-from .. import __version__
-from ..logging_config import configure_logging
-from .agents_cmd import list_agents
-from .run_cmd import run_workflow_file
+from deepcrew import __version__
+from deepcrew.cli.agents_cmd import list_agents
+from deepcrew.cli.run_cmd import run_workflow_file
+from deepcrew.logging_config import configure_logging
 
 
 def _add_logging_args(parser: argparse.ArgumentParser) -> None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import yaml
 
-from .yaml_schema import WorkflowYAML
+from deepcrew.cli.yaml_schema import WorkflowYAML
 
 
 def list_agents(config_path: str) -> None:

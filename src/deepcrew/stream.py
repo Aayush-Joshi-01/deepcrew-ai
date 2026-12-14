@@ -8,7 +8,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any
 
-from .types import EventType, StreamEvent
+from deepcrew.types import EventType, StreamEvent
 
 # A consumer must always be able to tell when a stream ends, so presets never
 # filter these out. A fully custom StreamPolicy(include={...}) built by hand

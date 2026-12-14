@@ -5,10 +5,10 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from ..exceptions import MCPError
-from ..logging_config import get_logger
-from ..types import ToolDef
-from .base import MCPClient
+from deepcrew.exceptions import MCPError
+from deepcrew.logging_config import get_logger
+from deepcrew.mcp.base import MCPClient
+from deepcrew.types import ToolDef
 
 log = get_logger("mcp.manager")
 

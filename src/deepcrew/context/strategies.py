@@ -14,13 +14,13 @@ from typing import Any
 
 import litellm
 
-from ..content import extract_text
-from ..logging_config import get_logger
-from ..memory.base import MemoryProvider
-from ..memory.inmemory import InMemoryProvider
-from ..models.catalog import estimate_cost
-from ..types import ToolDef
-from .segments import Message, split
+from deepcrew.content import extract_text
+from deepcrew.context.segments import Message, split
+from deepcrew.logging_config import get_logger
+from deepcrew.memory.base import MemoryProvider
+from deepcrew.memory.inmemory import InMemoryProvider
+from deepcrew.models.catalog import estimate_cost
+from deepcrew.types import ToolDef
 
 log = get_logger("context")
 

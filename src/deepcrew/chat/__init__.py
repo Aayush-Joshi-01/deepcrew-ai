@@ -5,14 +5,14 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING, Any
 
-from .models import ChatMessage, Conversation
-from .session import ChatSession
-from .sqlite_store import SQLiteChatStore
-from .store import ChatStore, InMemoryChatStore
+from deepcrew.chat.models import ChatMessage, Conversation
+from deepcrew.chat.session import ChatSession
+from deepcrew.chat.sqlite_store import SQLiteChatStore
+from deepcrew.chat.store import ChatStore, InMemoryChatStore
 
 if TYPE_CHECKING:
-    from .mongo_store import MongoChatStore
-    from .postgres_store import PostgresChatStore
+    from deepcrew.chat.mongo_store import MongoChatStore
+    from deepcrew.chat.postgres_store import PostgresChatStore
 
 __all__ = [
     "ChatMessage",

@@ -18,22 +18,22 @@ from typing import TYPE_CHECKING, Any
 
 import litellm
 
-from .content import extract_text
-from .episodic_memory import Episode
-from .exceptions import MaxTurnsError
-from .llm_stream import Reply, ReplyReader
-from .logging_config import elapsed_ms, get_logger
-from .models.catalog import estimate_cost, get_model_info
-from .observability import agent_span, llm_span, tool_span
-from .prompting import Prompt, build_prompt
-from .retry import with_retry_and_fallback
-from .structured import parse_structured_output
-from .tool_exec import ToolEnv, best_effort, dispatch_tool, tool_def_to_litellm
-from .types import AgentResult, EventType, StreamEvent, ToolDef
+from deepcrew.content import extract_text
+from deepcrew.episodic_memory import Episode
+from deepcrew.exceptions import MaxTurnsError
+from deepcrew.llm_stream import Reply, ReplyReader
+from deepcrew.logging_config import elapsed_ms, get_logger
+from deepcrew.models.catalog import estimate_cost, get_model_info
+from deepcrew.observability import agent_span, llm_span, tool_span
+from deepcrew.prompting import Prompt, build_prompt
+from deepcrew.retry import with_retry_and_fallback
+from deepcrew.structured import parse_structured_output
+from deepcrew.tool_exec import ToolEnv, best_effort, dispatch_tool, tool_def_to_litellm
+from deepcrew.types import AgentResult, EventType, StreamEvent, ToolDef
 
 if TYPE_CHECKING:
-    from .agent import Agent
-    from .observability import ObservabilityConfig
+    from deepcrew.agent import Agent
+    from deepcrew.observability import ObservabilityConfig
 
 litellm.drop_params = True
 

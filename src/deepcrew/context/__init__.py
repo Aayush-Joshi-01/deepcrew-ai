@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from .manager import CompactionResult, ContextConfig, ContextManager
-from .strategies import (
+from deepcrew.context.manager import CompactionResult, ContextConfig, ContextManager
+from deepcrew.context.strategies import (
     ClearOldToolResults,
     CompactionStrategy,
     OffloadToolResults,

@@ -9,13 +9,13 @@ from collections.abc import Awaitable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from .exceptions import ToolError
-from .logging_config import elapsed_ms, get_logger
-from .tool_context import ToolContext, reset_tool_context, set_tool_context
-from .types import EventType, StreamEvent, ToolDef
+from deepcrew.exceptions import ToolError
+from deepcrew.logging_config import elapsed_ms, get_logger
+from deepcrew.tool_context import ToolContext, reset_tool_context, set_tool_context
+from deepcrew.types import EventType, StreamEvent, ToolDef
 
 if TYPE_CHECKING:
-    from .hooks import AgentHooks
+    from deepcrew.hooks import AgentHooks
 
 log = get_logger("runner")
 

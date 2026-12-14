@@ -27,11 +27,11 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Literal
 
-from .llm_call import ask_once
-from .logging_config import get_logger
+from deepcrew.llm_call import ask_once
+from deepcrew.logging_config import get_logger
 
 if TYPE_CHECKING:
-    from .memory.base import MemoryProvider
+    from deepcrew.memory.base import MemoryProvider
 
 log = get_logger("episodic_memory")
 

@@ -21,7 +21,7 @@ from typing import Any, cast
 
 import litellm
 
-from ..logging_config import get_logger
+from deepcrew.logging_config import get_logger
 
 log = get_logger("models")
 

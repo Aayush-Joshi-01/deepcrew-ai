@@ -8,13 +8,13 @@ from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from .agent import Agent
-from .exceptions import WorkflowError
-from .logging_config import elapsed_ms, get_logger
-from .observability import ObservabilityConfig, workflow_step_span
-from .runner import run_agent
-from .stream import StreamPolicy, filter_stream, make_error_event, queue_to_stream
-from .types import AgentResult, EventType, StreamEvent, WorkflowResult
+from deepcrew.agent import Agent
+from deepcrew.exceptions import WorkflowError
+from deepcrew.logging_config import elapsed_ms, get_logger
+from deepcrew.observability import ObservabilityConfig, workflow_step_span
+from deepcrew.runner import run_agent
+from deepcrew.stream import StreamPolicy, filter_stream, make_error_event, queue_to_stream
+from deepcrew.types import AgentResult, EventType, StreamEvent, WorkflowResult
 
 log = get_logger("workflow")
 

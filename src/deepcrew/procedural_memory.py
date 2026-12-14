@@ -6,13 +6,13 @@ import json
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Literal
 
-from .llm_call import ask_once
-from .logging_config import get_logger
+from deepcrew.llm_call import ask_once
+from deepcrew.logging_config import get_logger
 
 if TYPE_CHECKING:
-    from .memory.base import MemoryProvider
-    from .types import AgentResult
-    from .verifier import VerifierFeedback
+    from deepcrew.memory.base import MemoryProvider
+    from deepcrew.types import AgentResult
+    from deepcrew.verifier import VerifierFeedback
 
 log = get_logger("procedural_memory")
 

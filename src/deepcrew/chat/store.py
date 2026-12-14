@@ -5,8 +5,8 @@ from __future__ import annotations
 import copy
 from abc import ABC, abstractmethod
 
-from ..content import extract_text
-from .models import ChatMessage, Conversation
+from deepcrew.chat.models import ChatMessage, Conversation
+from deepcrew.content import extract_text
 
 
 def escape_like(text: str) -> str:

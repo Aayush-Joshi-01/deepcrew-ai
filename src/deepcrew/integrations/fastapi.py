@@ -36,14 +36,14 @@ except ImportError as exc:  # pragma: no cover - exercised via import-time test
         "Install it with: pip install deepcrew-ai[fastapi]"
     ) from exc
 
-from ..agent import Agent
-from ..content import ContentPart, TextPart, image, pdf
-from ..exceptions import ContentError
-from ..orchestrator import Orchestrator
-from ..runner import run_agent
-from ..stream import StreamPolicy, filter_stream, make_error_event, queue_to_stream
-from ..types import EventType, StreamEvent
-from ..workflow import WorkflowBuilder
+from deepcrew.agent import Agent
+from deepcrew.content import ContentPart, TextPart, image, pdf
+from deepcrew.exceptions import ContentError
+from deepcrew.orchestrator import Orchestrator
+from deepcrew.runner import run_agent
+from deepcrew.stream import StreamPolicy, filter_stream, make_error_event, queue_to_stream
+from deepcrew.types import EventType, StreamEvent
+from deepcrew.workflow import WorkflowBuilder
 
 _POLICY_PRESETS: dict[str, StreamPolicy] = {
     "chat": StreamPolicy.chat(),

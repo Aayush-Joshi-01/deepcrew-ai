@@ -7,13 +7,13 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from .content import extract_text
-from .followups import instruction as follow_up_instruction
-from .logging_config import get_logger
-from .types import EventType, StreamEvent
+from deepcrew.content import extract_text
+from deepcrew.followups import instruction as follow_up_instruction
+from deepcrew.logging_config import get_logger
+from deepcrew.types import EventType, StreamEvent
 
 if TYPE_CHECKING:
-    from .agent import Agent
+    from deepcrew.agent import Agent
 
 log = get_logger("runner")
 

@@ -6,7 +6,7 @@ from typing import Any
 
 import litellm
 
-from ..base import Skill
+from deepcrew.skills.base import Skill
 
 
 class SummarizeSkill(Skill):

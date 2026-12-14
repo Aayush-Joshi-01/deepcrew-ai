@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING, Any
 import litellm
 from pydantic import ValidationError
 
-from .exceptions import OutputParseError
+from deepcrew.exceptions import OutputParseError
 
 if TYPE_CHECKING:
-    from .agent import Agent
+    from deepcrew.agent import Agent
 
 
 def _strip_json_fences(text: str) -> str:

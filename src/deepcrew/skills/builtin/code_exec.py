@@ -9,8 +9,8 @@ import subprocess  # nosec B404  # running code is this skill's purpose
 import sys
 from typing import Any
 
-from ...exceptions import SkillError
-from ..base import Skill
+from deepcrew.exceptions import SkillError
+from deepcrew.skills.base import Skill
 
 _SECRET_ENV = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH", re.IGNORECASE)
 

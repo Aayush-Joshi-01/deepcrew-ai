@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..base import Skill
+from deepcrew.skills.base import Skill
 
 
 class WebSearchSkill(Skill):

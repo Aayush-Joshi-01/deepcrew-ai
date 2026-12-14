@@ -14,11 +14,8 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..logging_config import get_logger
-from ..models.catalog import count_tokens, get_model_info
-from ..types import EventType, StreamEvent, ToolDef
-from .segments import Message
-from .strategies import (
+from deepcrew.context.segments import Message
+from deepcrew.context.strategies import (
     ClearOldToolResults,
     CompactionStrategy,
     OffloadToolResults,
@@ -26,6 +23,9 @@ from .strategies import (
     StrategyResult,
     SummarizeHistory,
 )
+from deepcrew.logging_config import get_logger
+from deepcrew.models.catalog import count_tokens, get_model_info
+from deepcrew.types import EventType, StreamEvent, ToolDef
 
 log = get_logger("context")
 

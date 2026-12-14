@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .catalog import (
+from deepcrew.models.catalog import (
     ModelInfo,
     clear_model_cache,
     count_tokens,

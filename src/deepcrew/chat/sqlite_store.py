@@ -10,9 +10,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from ..content import extract_text
-from .models import ChatMessage, Conversation
-from .store import ChatStore, escape_like
+from deepcrew.chat.models import ChatMessage, Conversation
+from deepcrew.chat.store import ChatStore, escape_like
+from deepcrew.content import extract_text
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS conversations (

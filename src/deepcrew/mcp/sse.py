@@ -9,9 +9,9 @@ from urllib.parse import urljoin
 import httpx
 from httpx_sse import aconnect_sse
 
-from ..exceptions import MCPError
-from ..logging_config import get_logger
-from .base import INITIALIZE_PARAMS, INITIALIZED, JSONRPCClient
+from deepcrew.exceptions import MCPError
+from deepcrew.logging_config import get_logger
+from deepcrew.mcp.base import INITIALIZE_PARAMS, INITIALIZED, JSONRPCClient
 
 log = get_logger("mcp.sse")
 

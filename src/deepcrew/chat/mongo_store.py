@@ -12,10 +12,10 @@ import dataclasses
 import re
 from typing import Any
 
-from ..content import extract_text
-from ..exceptions import ChatError
-from .models import ChatMessage, Conversation
-from .store import ChatStore
+from deepcrew.chat.models import ChatMessage, Conversation
+from deepcrew.chat.store import ChatStore
+from deepcrew.content import extract_text
+from deepcrew.exceptions import ChatError
 
 
 class MongoChatStore(ChatStore):

@@ -1,7 +1,7 @@
 """Skills that ship with the library."""
 
-from .code_exec import CodeExecutionSkill
-from .summarize import SummarizeSkill
-from .web_search import WebSearchSkill
+from deepcrew.skills.builtin.code_exec import CodeExecutionSkill
+from deepcrew.skills.builtin.summarize import SummarizeSkill
+from deepcrew.skills.builtin.web_search import WebSearchSkill
 
 __all__ = ["CodeExecutionSkill", "SummarizeSkill", "WebSearchSkill"]

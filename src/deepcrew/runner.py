@@ -5,13 +5,13 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
-from .engine import run_agent_turns
-from .loop import run_agent_loop
-from .types import AgentResult, StreamEvent, ToolDef
+from deepcrew.engine import run_agent_turns
+from deepcrew.loop import run_agent_loop
+from deepcrew.types import AgentResult, StreamEvent, ToolDef
 
 if TYPE_CHECKING:
-    from .agent import Agent
-    from .observability import ObservabilityConfig
+    from deepcrew.agent import Agent
+    from deepcrew.observability import ObservabilityConfig
 
 
 async def run_agent(  # pylint: disable=too-many-arguments  # public API

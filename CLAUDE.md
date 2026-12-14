@@ -88,6 +88,7 @@ CI (`.github/workflows/ci.yml`) runs lint (ruff + black + mypy + a version-consi
 
 - Formatting is Black, linting is Ruff and Pylint. Silence a rule only on the line that needs
   it, with the reason after the disable comment.
+- Imports use full paths (`from deepcrew.types import ToolDef`), never relative ones.
 - Async-first throughout; parallel fan-out via `asyncio.gather(..., return_exceptions=True)`.
 - Dataclasses for config objects; `from __future__ import annotations` in every module.
 - Custom exceptions all inherit from `DeepCrewError` (`exceptions.py`).

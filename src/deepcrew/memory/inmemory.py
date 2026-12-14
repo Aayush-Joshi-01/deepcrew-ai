@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .base import MemoryProvider
+from deepcrew.memory.base import MemoryProvider
 
 
 class InMemoryProvider(MemoryProvider):

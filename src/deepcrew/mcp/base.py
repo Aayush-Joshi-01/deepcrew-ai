@@ -6,9 +6,9 @@ import json
 from abc import ABC, abstractmethod
 from typing import Any
 
-from ..exceptions import MCPError
-from ..logging_config import get_logger
-from ..types import ToolDef
+from deepcrew.exceptions import MCPError
+from deepcrew.logging_config import get_logger
+from deepcrew.types import ToolDef
 
 log = get_logger("mcp")
 

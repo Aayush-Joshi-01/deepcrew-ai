@@ -3,12 +3,12 @@
 import importlib
 from typing import TYPE_CHECKING, Any
 
-from .base import MemoryProvider
-from .file import FileMemoryProvider
-from .inmemory import InMemoryProvider
+from deepcrew.memory.base import MemoryProvider
+from deepcrew.memory.file import FileMemoryProvider
+from deepcrew.memory.inmemory import InMemoryProvider
 
 if TYPE_CHECKING:
-    from .redis_provider import RedisMemoryProvider
+    from deepcrew.memory.redis_provider import RedisMemoryProvider
 
 __all__ = ["FileMemoryProvider", "InMemoryProvider", "MemoryProvider", "RedisMemoryProvider"]
 

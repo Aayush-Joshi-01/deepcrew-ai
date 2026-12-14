@@ -9,17 +9,17 @@ from typing import Any
 
 import litellm
 
-from .agent import Agent
-from .apex import ApexConfig, APEXSynthesizer
-from .content import ContentPart, TextPart, describe_attachments
-from .exceptions import RouterError
-from .llm_call import ask_once, parse_json_object
-from .logging_config import elapsed_ms, get_logger
-from .runner import run_agent
-from .spawner import ToolAllocator, make_spawn_tool
-from .stream import StreamPolicy, filter_stream, make_error_event, queue_to_stream
-from .types import AgentResult, EventType, OrchestratorResult, StreamEvent, ToolDef
-from .verifier import Verifier
+from deepcrew.agent import Agent
+from deepcrew.apex import ApexConfig, APEXSynthesizer
+from deepcrew.content import ContentPart, TextPart, describe_attachments
+from deepcrew.exceptions import RouterError
+from deepcrew.llm_call import ask_once, parse_json_object
+from deepcrew.logging_config import elapsed_ms, get_logger
+from deepcrew.runner import run_agent
+from deepcrew.spawner import ToolAllocator, make_spawn_tool
+from deepcrew.stream import StreamPolicy, filter_stream, make_error_event, queue_to_stream
+from deepcrew.types import AgentResult, EventType, OrchestratorResult, StreamEvent, ToolDef
+from deepcrew.verifier import Verifier
 
 litellm.drop_params = True
 

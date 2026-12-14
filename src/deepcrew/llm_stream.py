@@ -9,9 +9,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from .followups import FollowUpFilter
-from .logging_config import elapsed_ms, get_logger
-from .types import EventType, StreamEvent
+from deepcrew.followups import FollowUpFilter
+from deepcrew.logging_config import elapsed_ms, get_logger
+from deepcrew.types import EventType, StreamEvent
 
 log = get_logger("runner")
 

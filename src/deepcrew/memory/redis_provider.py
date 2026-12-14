@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..exceptions import DeepCrewMemoryError
-from .base import MemoryProvider
+from deepcrew.exceptions import DeepCrewMemoryError
+from deepcrew.memory.base import MemoryProvider
 
 
 class RedisMemoryProvider(MemoryProvider):

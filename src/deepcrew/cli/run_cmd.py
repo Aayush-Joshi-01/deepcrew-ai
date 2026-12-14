@@ -7,10 +7,10 @@ from typing import Any
 
 import yaml
 
-from ..agent import Agent
-from ..skills.builtin import CodeExecutionSkill, SummarizeSkill, WebSearchSkill
-from ..workflow import WorkflowBuilder
-from .yaml_schema import WorkflowYAML
+from deepcrew.agent import Agent
+from deepcrew.cli.yaml_schema import WorkflowYAML
+from deepcrew.skills.builtin import CodeExecutionSkill, SummarizeSkill, WebSearchSkill
+from deepcrew.workflow import WorkflowBuilder
 
 
 def _load_builtin_tools() -> dict[str, Any]:

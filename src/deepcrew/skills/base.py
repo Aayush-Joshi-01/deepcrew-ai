@@ -8,7 +8,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from typing import Any
 
-from ..types import ToolDef
+from deepcrew.types import ToolDef
 
 
 class Skill(ABC):

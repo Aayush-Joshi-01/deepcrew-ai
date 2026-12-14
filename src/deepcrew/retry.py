@@ -7,11 +7,11 @@ from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from .logging_config import get_logger
-from .types import EventType, StreamEvent
+from deepcrew.logging_config import get_logger
+from deepcrew.types import EventType, StreamEvent
 
 if TYPE_CHECKING:
-    from .agent import Agent
+    from deepcrew.agent import Agent
 
 log = get_logger("retry")
 

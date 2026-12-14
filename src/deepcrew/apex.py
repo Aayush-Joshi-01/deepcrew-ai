@@ -9,11 +9,11 @@ from dataclasses import dataclass
 
 import litellm
 
-from .agent import Agent
-from .engine import run_agent_turns
-from .logging_config import elapsed_ms, get_logger
-from .models.catalog import estimate_cost
-from .types import AgentResult, EventType, StreamEvent, ToolDef
+from deepcrew.agent import Agent
+from deepcrew.engine import run_agent_turns
+from deepcrew.logging_config import elapsed_ms, get_logger
+from deepcrew.models.catalog import estimate_cost
+from deepcrew.types import AgentResult, EventType, StreamEvent, ToolDef
 
 log = get_logger("apex")
 

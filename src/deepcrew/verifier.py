@@ -6,9 +6,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from .llm_call import ask_once, parse_json_object
-from .logging_config import get_logger
-from .types import AgentResult
+from deepcrew.llm_call import ask_once, parse_json_object
+from deepcrew.logging_config import get_logger
+from deepcrew.types import AgentResult
 
 log = get_logger("verifier")
 

@@ -39,9 +39,9 @@ import importlib
 import logging
 from typing import TYPE_CHECKING, Any
 
-from .agent import Agent
-from .apex import ApexCitation, ApexConfig, APEXSynthesizer
-from .chat import (
+from deepcrew.agent import Agent
+from deepcrew.apex import ApexCitation, ApexConfig, APEXSynthesizer
+from deepcrew.chat import (
     ChatMessage,
     ChatSession,
     ChatStore,
@@ -49,7 +49,7 @@ from .chat import (
     InMemoryChatStore,
     SQLiteChatStore,
 )
-from .content import (
+from deepcrew.content import (
     ContentPart,
     DocumentPart,
     ImagePart,
@@ -60,7 +60,7 @@ from .content import (
     pdf,
     user_message,
 )
-from .context import (
+from deepcrew.context import (
     ClearOldToolResults,
     CompactionResult,
     CompactionStrategy,
@@ -70,8 +70,8 @@ from .context import (
     SlidingWindow,
     SummarizeHistory,
 )
-from .episodic_memory import Episode, EpisodicMemory
-from .exceptions import (
+from deepcrew.episodic_memory import Episode, EpisodicMemory
+from deepcrew.exceptions import (
     ChatError,
     ContentError,
     ConversationNotFoundError,
@@ -86,11 +86,11 @@ from .exceptions import (
     ToolError,
     WorkflowError,
 )
-from .hooks import AgentHooks
-from .logging_config import LoggingConfig, configure_logging, get_logger
-from .loop import LoopConfig, LoopState, run_agent_loop, search_loop
-from .memory import FileMemoryProvider, InMemoryProvider, MemoryProvider
-from .models import (
+from deepcrew.hooks import AgentHooks
+from deepcrew.logging_config import LoggingConfig, configure_logging, get_logger
+from deepcrew.loop import LoopConfig, LoopState, run_agent_loop, search_loop
+from deepcrew.memory import FileMemoryProvider, InMemoryProvider, MemoryProvider
+from deepcrew.models import (
     ModelInfo,
     count_tokens,
     estimate_cost,
@@ -99,19 +99,25 @@ from .models import (
     list_providers,
     register_model,
 )
-from .observability import ObservabilityConfig
-from .orchestrator import Orchestrator
-from .procedural_memory import PlaybookEntry, ProceduralMemory
-from .retry import FallbackChain, RetryPolicy
-from .runner import run_agent
-from .skills import FunctionSkill, Skill, SkillRegistry, skill
-from .skills.builtin import CodeExecutionSkill, SummarizeSkill, WebSearchSkill
-from .spawner import SpawnRequest, ToolAllocator, make_spawn_tool, spawn_agent
-from .stream import StreamPolicy, filter_stream, make_done_event, make_error_event, queue_to_stream
-from .telemetry import RunTelemetry
-from .tool_context import ToolContext, get_tool_context
-from .tools import fn_to_tool_def, tool
-from .types import (
+from deepcrew.observability import ObservabilityConfig
+from deepcrew.orchestrator import Orchestrator
+from deepcrew.procedural_memory import PlaybookEntry, ProceduralMemory
+from deepcrew.retry import FallbackChain, RetryPolicy
+from deepcrew.runner import run_agent
+from deepcrew.skills import FunctionSkill, Skill, SkillRegistry, skill
+from deepcrew.skills.builtin import CodeExecutionSkill, SummarizeSkill, WebSearchSkill
+from deepcrew.spawner import SpawnRequest, ToolAllocator, make_spawn_tool, spawn_agent
+from deepcrew.stream import (
+    StreamPolicy,
+    filter_stream,
+    make_done_event,
+    make_error_event,
+    queue_to_stream,
+)
+from deepcrew.telemetry import RunTelemetry
+from deepcrew.tool_context import ToolContext, get_tool_context
+from deepcrew.tools import fn_to_tool_def, tool
+from deepcrew.types import (
     AgentResult,
     EventType,
     OrchestratorResult,
@@ -119,18 +125,18 @@ from .types import (
     ToolDef,
     WorkflowResult,
 )
-from .verifier import Verifier, VerifierConfig, VerifierFeedback
-from .workflow import WorkflowBuilder
+from deepcrew.verifier import Verifier, VerifierConfig, VerifierFeedback
+from deepcrew.workflow import WorkflowBuilder
 
 logging.getLogger("deepcrew").addHandler(logging.NullHandler())
 
 __version__ = "0.6.1"
 
 if TYPE_CHECKING:
-    from .chat.mongo_store import MongoChatStore
-    from .chat.postgres_store import PostgresChatStore
-    from .integrations.fastapi import create_stream_router
-    from .memory.redis_provider import RedisMemoryProvider
+    from deepcrew.chat.mongo_store import MongoChatStore
+    from deepcrew.chat.postgres_store import PostgresChatStore
+    from deepcrew.integrations.fastapi import create_stream_router
+    from deepcrew.memory.redis_provider import RedisMemoryProvider
 
 __all__ = [
     # APEX

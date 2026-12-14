@@ -7,21 +7,21 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from .tools import fn_to_tool_def
-from .types import ToolDef
+from deepcrew.tools import fn_to_tool_def
+from deepcrew.types import ToolDef
 
 if TYPE_CHECKING:
     from pydantic import BaseModel
 
-    from .context import ContextManager
-    from .episodic_memory import EpisodicMemory
-    from .hooks import AgentHooks
-    from .loop import LoopConfig
-    from .mcp.base import MCPClient
-    from .memory.base import MemoryProvider
-    from .procedural_memory import ProceduralMemory
-    from .retry import FallbackChain, RetryPolicy
-    from .skills.base import Skill
+    from deepcrew.context import ContextManager
+    from deepcrew.episodic_memory import EpisodicMemory
+    from deepcrew.hooks import AgentHooks
+    from deepcrew.loop import LoopConfig
+    from deepcrew.mcp.base import MCPClient
+    from deepcrew.memory.base import MemoryProvider
+    from deepcrew.procedural_memory import ProceduralMemory
+    from deepcrew.retry import FallbackChain, RetryPolicy
+    from deepcrew.skills.base import Skill
 
 
 @dataclass

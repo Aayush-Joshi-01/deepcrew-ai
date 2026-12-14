@@ -6,12 +6,12 @@ import asyncio
 import json
 from dataclasses import dataclass, field
 
-from . import runner
-from .agent import Agent
-from .llm_call import ask_once
-from .logging_config import get_logger
-from .types import AgentResult, EventType, StreamEvent, ToolDef
-from .verifier import Verifier
+from deepcrew import runner
+from deepcrew.agent import Agent
+from deepcrew.llm_call import ask_once
+from deepcrew.logging_config import get_logger
+from deepcrew.types import AgentResult, EventType, StreamEvent, ToolDef
+from deepcrew.verifier import Verifier
 
 log = get_logger("spawner")
 

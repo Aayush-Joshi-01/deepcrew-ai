@@ -8,7 +8,7 @@ from collections.abc import Callable
 from types import NoneType, UnionType
 from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 
-from .types import ToolDef
+from deepcrew.types import ToolDef
 
 # Google-style "    param_name (type): description"
 _PARAM_DOC = re.compile(r"^[ \t]{4,8}(\w+)(?:[ \t]*\([^)\n]*\))?:[ \t]*(\S.*)$", re.MULTILINE)

@@ -7,7 +7,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from .base import MemoryProvider
+from deepcrew.memory.base import MemoryProvider
 
 
 class FileMemoryProvider(MemoryProvider):

@@ -20,17 +20,17 @@ from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..agent import Agent
-from ..content import ContentPart, TextPart, extract_text
-from ..context import CompactionResult, ContextManager
-from ..context.strategies import summary_message
-from ..exceptions import ChatError, ConversationNotFoundError
-from ..logging_config import get_logger
-from ..runner import run_agent
-from ..stream import StreamPolicy, make_error_event, queue_to_stream
-from ..types import AgentResult, EventType, StreamEvent
-from .models import ChatMessage, Conversation
-from .store import ChatStore, InMemoryChatStore
+from deepcrew.agent import Agent
+from deepcrew.chat.models import ChatMessage, Conversation
+from deepcrew.chat.store import ChatStore, InMemoryChatStore
+from deepcrew.content import ContentPart, TextPart, extract_text
+from deepcrew.context import CompactionResult, ContextManager
+from deepcrew.context.strategies import summary_message
+from deepcrew.exceptions import ChatError, ConversationNotFoundError
+from deepcrew.logging_config import get_logger
+from deepcrew.runner import run_agent
+from deepcrew.stream import StreamPolicy, make_error_event, queue_to_stream
+from deepcrew.types import AgentResult, EventType, StreamEvent
 
 log = get_logger("chat")
 

@@ -116,7 +116,11 @@ target-version = "py311"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "ASYNC"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "ASYNC", "TID252"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+# Full paths everywhere: `from deepcrew.types import ...`, never `from .types`.
+ban-relative-imports = "all"
 
 [tool.mypy]
 python_version = "3.11"

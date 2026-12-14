@@ -9,19 +9,19 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from . import engine
-from .agent import Agent
-from .apex import APEXSynthesizer
-from .content import extract_text
-from .exceptions import LoopConvergedError
-from .logging_config import get_logger
-from .procedural_memory import ProceduralMemory
-from .skills import FunctionSkill, SkillRegistry
-from .types import AgentResult, EventType, StreamEvent, ToolDef
-from .verifier import Verifier, VerifierFeedback
+from deepcrew import engine
+from deepcrew.agent import Agent
+from deepcrew.apex import APEXSynthesizer
+from deepcrew.content import extract_text
+from deepcrew.exceptions import LoopConvergedError
+from deepcrew.logging_config import get_logger
+from deepcrew.procedural_memory import ProceduralMemory
+from deepcrew.skills import FunctionSkill, SkillRegistry
+from deepcrew.types import AgentResult, EventType, StreamEvent, ToolDef
+from deepcrew.verifier import Verifier, VerifierFeedback
 
 if TYPE_CHECKING:
-    from .episodic_memory import EpisodicMemory
+    from deepcrew.episodic_memory import EpisodicMemory
 
 log = get_logger("loop")
 
