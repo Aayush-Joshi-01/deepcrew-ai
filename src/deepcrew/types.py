@@ -48,6 +48,15 @@ class EventType(StrEnum):
     COMPACTION_START = "compaction_start"
     COMPACTION_DONE = "compaction_done"
     FOLLOW_UPS = "follow_ups"
+    ARTIFACT_CREATED = "artifact_created"
+    ARTIFACT_UPDATED = "artifact_updated"
+    CHECKPOINT_SAVED = "checkpoint_saved"
+    SANDBOX_START = "sandbox_start"
+    SANDBOX_OUTPUT = "sandbox_output"
+    SANDBOX_EXIT = "sandbox_exit"
+    GUARDRAIL_FAILED = "guardrail_failed"
+    PLAN_UPDATED = "plan_updated"
+    KNOWLEDGE_RETRIEVED = "knowledge_retrieved"
 
 
 @dataclass

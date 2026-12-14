@@ -1,0 +1,254 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "deepcrew-ai",
+  "description": "Multi-agent AI library for Python, on any model LiteLLM supports.",
+  "colors": {
+    "primary": "#4d7c0f",
+    "light": "#c9f24e",
+    "dark": "#4d7c0f"
+  },
+  "favicon": "/images/logo.svg",
+  "logo": {
+    "light": "/images/logo.svg",
+    "dark": "/images/logo.svg"
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": [
+              "index",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Core concepts",
+            "pages": [
+              "concepts/agents",
+              "concepts/models",
+              "concepts/structured-output",
+              "concepts/multimodal",
+              "concepts/hooks",
+              "concepts/guardrails",
+              "concepts/planning",
+              "concepts/knowledge"
+            ]
+          },
+          {
+            "group": "Chat and context",
+            "pages": [
+              "chat/sessions",
+              "chat/context-compaction",
+              "chat/artifacts",
+              "chat/memory",
+              "chat/redis-memory",
+              "chat/episodic-memory",
+              "chat/procedural-memory"
+            ]
+          },
+          {
+            "group": "Code execution",
+            "pages": [
+              "code-execution/overview"
+            ]
+          },
+          {
+            "group": "Multi-agent",
+            "pages": [
+              "multi-agent/orchestrator",
+              "multi-agent/workflows",
+              "multi-agent/apex",
+              "multi-agent/spawning",
+              "multi-agent/looping",
+              "multi-agent/verifier"
+            ]
+          },
+          {
+            "group": "Operations",
+            "pages": [
+              "operations/events",
+              "operations/streampolicy",
+              "operations/checkpoints",
+              "operations/retry",
+              "operations/observability",
+              "operations/logging",
+              "operations/fastapi",
+              "operations/cli"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Tools",
+        "groups": [
+          {
+            "group": "Tools",
+            "pages": [
+              "tools/overview",
+              "tools/mcp",
+              "tools/skills"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Guides",
+        "groups": [
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/examples",
+              "guides/migration"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API reference",
+        "groups": [
+          {
+            "group": "Reference",
+            "pages": [
+              "reference/agents",
+              "reference/multi-agent",
+              "reference/chat",
+              "reference/models",
+              "reference/artifacts-and-checkpoints",
+              "reference/code-execution",
+              "reference/guardrails-and-knowledge"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Changelog",
+        "pages": [
+          "changelog"
+        ]
+      }
+    ],
+    "global": {
+      "anchors": [
+        {
+          "anchor": "GitHub",
+          "href": "https://github.com/Aayush-Joshi-01/deepcrew-ai",
+          "icon": "github"
+        },
+        {
+          "anchor": "PyPI",
+          "href": "https://pypi.org/project/deepcrew-ai/",
+          "icon": "box"
+        }
+      ]
+    }
+  },
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/Aayush-Joshi-01/deepcrew-ai"
+    }
+  },
+  "redirects": [
+    {
+      "source": "/index.html",
+      "destination": "/"
+    },
+    {
+      "source": "/features.html",
+      "destination": "/"
+    },
+    {
+      "source": "/examples.html",
+      "destination": "/guides/examples"
+    },
+    {
+      "source": "/guides/migration.html",
+      "destination": "/guides/migration"
+    },
+    {
+      "source": "/guides/apex.html",
+      "destination": "/multi-agent/apex"
+    },
+    {
+      "source": "/guides/spawning.html",
+      "destination": "/multi-agent/spawning"
+    },
+    {
+      "source": "/guides/looping.html",
+      "destination": "/multi-agent/looping"
+    },
+    {
+      "source": "/guides/verifier.html",
+      "destination": "/multi-agent/verifier"
+    },
+    {
+      "source": "/guides/procedural-memory.html",
+      "destination": "/chat/procedural-memory"
+    },
+    {
+      "source": "/guides/episodic-memory.html",
+      "destination": "/chat/episodic-memory"
+    },
+    {
+      "source": "/guides/memory.html",
+      "destination": "/chat/memory"
+    },
+    {
+      "source": "/guides/redis-memory.html",
+      "destination": "/chat/redis-memory"
+    },
+    {
+      "source": "/guides/multimodal.html",
+      "destination": "/concepts/multimodal"
+    },
+    {
+      "source": "/guides/structured-output.html",
+      "destination": "/concepts/structured-output"
+    },
+    {
+      "source": "/guides/hooks.html",
+      "destination": "/concepts/hooks"
+    },
+    {
+      "source": "/guides/skills.html",
+      "destination": "/tools/skills"
+    },
+    {
+      "source": "/guides/streampolicy.html",
+      "destination": "/operations/streampolicy"
+    },
+    {
+      "source": "/guides/fastapi.html",
+      "destination": "/operations/fastapi"
+    },
+    {
+      "source": "/guides/retry.html",
+      "destination": "/operations/retry"
+    },
+    {
+      "source": "/guides/observability.html",
+      "destination": "/operations/observability"
+    },
+    {
+      "source": "/guides/logging.html",
+      "destination": "/operations/logging"
+    },
+    {
+      "source": "/guides/cli.html",
+      "destination": "/operations/cli"
+    }
+  ],
+  "contextual": {
+    "options": [
+      "copy",
+      "view",
+      "chatgpt",
+      "claude",
+      "cursor"
+    ]
+  }
+}

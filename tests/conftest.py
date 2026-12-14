@@ -62,3 +62,21 @@ def make_litellm_response():
         return resp
 
     return _make
+
+
+@pytest.fixture
+def make_tool_chunk(make_stream_chunk):
+    """Factory: a streamed chunk asking for tools, given ``(id, name, args_json)`` tuples."""
+
+    def _make(*calls):
+        tool_calls = []
+        for index, (call_id, name, arguments) in enumerate(calls):
+            call = MagicMock()
+            call.index = index
+            call.id = call_id
+            call.function.name = name
+            call.function.arguments = arguments
+            tool_calls.append(call)
+        return make_stream_chunk(None, tool_calls=tool_calls)
+
+    return _make

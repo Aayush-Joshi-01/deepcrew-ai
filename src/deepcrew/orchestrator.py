@@ -91,6 +91,8 @@ def _collect_result(events: list[StreamEvent]) -> OrchestratorResult:
         if ev.event == EventType.AGENT_START:
             models[ev.agent_id] = ev.data.get("model", "")
             text_parts[ev.agent_id] = []
+        elif ev.event == EventType.GUARDRAIL_FAILED:
+            text_parts[ev.agent_id] = []  # the rejected attempt
         elif ev.event == EventType.TEXT_DELTA:
             text_parts.setdefault(ev.agent_id, []).append(ev.data.get("chunk", ""))
         elif ev.event == EventType.AGENT_DONE:

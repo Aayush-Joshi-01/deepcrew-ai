@@ -262,7 +262,54 @@ pass `-v` / `--log-profile dev` / `--log-json`.
 
 ## Further reading
 
-- `pages/md/migration.md` — mapping from CrewAI / Google ADK concepts to deepcrew equivalents.
-- `pages/guides/streampolicy.html` — full `StreamPolicy` reference.
-- `pages/guides/fastapi.html` — the FastAPI SSE integration.
+- `docs/guides/migration.mdx` — mapping from CrewAI / Google ADK concepts to deepcrew equivalents.
+- `docs/operations/streampolicy.mdx` — full `StreamPolicy` reference.
+- `docs/operations/fastapi.mdx` — the FastAPI SSE integration.
 - `examples/` — runnable end-to-end scripts for every recipe above.
+
+## Artifacts and checkpoints
+
+```python
+agent = Agent(name="writer", model=MODEL, artifacts=FileArtifactStore("artifacts"))
+checkpointer = SQLiteCheckpointer("runs.db")
+
+await run_agent(agent, messages, checkpointer=checkpointer, run_id="job-1")
+await resume_agent(agent, "job-1", checkpointer=checkpointer)  # after a crash
+new_run = await checkpointer.fork(checkpoint_id)  # branch from an earlier step
+```
+
+- Listen for `ARTIFACT_CREATED` / `ARTIFACT_UPDATED` to render documents as they are written.
+- Checkpoints contain the full conversation and tool results; protect them like chat history.
+- Checkpoints do not work with `loop_config`.
+
+## Code execution
+
+```python
+agent = Agent(name="coder", model=MODEL, code_execution=CodeExecutionConfig())  # Docker
+
+async with SandboxManager(DockerSandbox) as manager:  # one sandbox per conversation
+    config = CodeExecutionConfig(manager=manager)
+```
+
+- Docker is the default and has no network; `DockerSandbox(network=True)` allows `pip install`.
+- `LocalSandbox(allow_unsafe=True)` has no isolation; only for trusted code.
+- Gate runs with `AgentHooks.approve_tool`; render `SANDBOX_OUTPUT` for live output.
+- With a per-run sandbox, files are gone after the run, including when a checkpoint is resumed.
+
+## Guardrails, planning, knowledge
+
+```python
+knowledge = Knowledge("openai/text-embedding-3-small")  # no model = keyword search
+await knowledge.add_file("handbook.pdf")
+
+agent = Agent(
+    name="assistant",
+    model=MODEL,
+    knowledge=knowledge,
+    planning=PlanningConfig(upfront=True),
+    guardrails=Guardrails(output=[LLMGuardrail("Never reveal internal hostnames.")]),
+)
+```
+
+- On `GUARDRAIL_FAILED`, discard the text already streamed for that attempt.
+- `LLMGuardrail` fails closed; its calls and upfront planning are not counted in `cost_usd`.

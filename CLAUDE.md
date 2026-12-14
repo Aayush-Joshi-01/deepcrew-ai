@@ -27,6 +27,15 @@ visibility (`StreamPolicy`).
   inside a tool; `RunTelemetry` aggregates `USAGE` and tool events.
 - `src/deepcrew/chat/` — `ChatSession` over a `ChatStore` (in-memory, SQLite, Postgres, Mongo);
   messages form a tree so edits and regenerations are branches.
+- `src/deepcrew/artifacts/` — `ArtifactStore` (in-memory, filesystem) and the model's three
+  artifact tools; `Agent(artifacts=...)`, scoped per conversation by `ChatSession`.
+- `src/deepcrew/checkpoint/` — `Checkpointer` (in-memory, SQLite) and `RunRecorder`; the engine
+  saves after each reply and tool result, `runner.resume_agent` continues a run.
+- `src/deepcrew/sandbox/` — `Sandbox` (Docker, E2B, local), `SandboxManager` and the code
+  tools behind `Agent(code_execution=...)`. A sandbox never silently downgrades its isolation.
+- `src/deepcrew/guardrails.py` / `planning.py` — input/output checks with retry, and the
+  `update_plan` to-do tool.
+- `src/deepcrew/knowledge/` — loaders, chunking, vector stores and `search_knowledge`.
 - `src/deepcrew/context/` — `ContextManager` and compaction strategies; the unit of compaction is
   a tool call together with its results.
 - `src/deepcrew/orchestrator.py` — `Orchestrator`: NIA (Navigator & Intelligence Allocator), the
@@ -69,7 +78,7 @@ visibility (`StreamPolicy`).
 
 ```
 pip install -e .[dev,otel,fastapi,log]   # editable install with dev/otel/fastapi/log extras
-pytest                                # run the test suite
+pytest                                # run the test suite in parallel (-n 0 for serial)
 pytest --cov=deepcrew --cov-report=xml
 ruff check .                          # lint
 black .                               # format
@@ -111,7 +120,13 @@ CI (`.github/workflows/ci.yml`) runs lint (ruff + black + mypy + a version-consi
   never at module import time. A bare `pip install deepcrew-ai` must always import cleanly.
 - Version is duplicated in `pyproject.toml` (`[project].version`) and
   `src/deepcrew/__init__.py` (`__version__`) — keep them in sync; CI checks this.
-- The GitHub Pages site is hand-written static HTML under `pages/` (no site generator, kept
+- The docs site is Mintlify, under `docs/` (`docs.json` + MDX). `docs/reference/` and
+  `docs/changelog.mdx` are generated: run `python .github/scripts/gen_docs_reference.py` after changing
+  public signatures, docstrings or `CHANGELOG.md` (CI checks). Feature pages open with a
+  `<Prompt>` block an AI assistant can be given. Preview with `mint dev` from `docs/`.
+- The old GitHub Pages site under `pages/` stays only until Mintlify serves the custom domain;
+  document new features in `docs/`.
+- The old site is hand-written static HTML under `pages/` (no site generator, kept
   separate from repository documentation like this file) with markdown twins under `pages/md/`
   for the "copy page as Markdown" feature — update both together. Each feature has its own page
   under `pages/guides/` (no version split) with a "Copy prompt" button that copies a ready-to-use

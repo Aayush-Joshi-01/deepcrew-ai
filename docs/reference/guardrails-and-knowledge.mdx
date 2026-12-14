@@ -1,0 +1,157 @@
+---
+title: "Guardrails, planning and knowledge"
+description: "Signatures and docstrings for guardrails, planning and knowledge."
+---
+
+## Guardrails
+
+```python
+class Guardrails(input: list[Guardrail] = <factory>, output: list[Guardrail] = <factory>, max_retries: int = 2) -> None
+```
+
+```text
+``Agent(guardrails=Guardrails(input=[...], output=[...]))``.
+
+A rejected input raises ``GuardrailError`` before the model is called. A
+rejected answer is sent back to the model with the feedback, up to
+``max_retries`` times, then raises.
+```
+
+## Guardrail
+
+```python
+class Guardrail()
+```
+
+```text
+One rule. Subclass it, or use FunctionGuardrail or LLMGuardrail.
+```
+
+```python
+async def check(self, text: str, model: str) -> GuardrailResult
+```
+
+## FunctionGuardrail
+
+```python
+class FunctionGuardrail(function: Callable[[str], Verdict | Awaitable[Verdict]], name: str = ) -> None
+```
+
+```text
+A rule written as a sync or async function of the text.
+
+Return ``True`` or ``None`` to pass, ``False`` to fail, or a string saying
+what is wrong.
+```
+
+```python
+async def check(self, text: str, model: str) -> GuardrailResult
+```
+
+## LLMGuardrail
+
+```python
+class LLMGuardrail(rule: str, *, model: str | None = None, name: str = llm_guardrail) -> None
+```
+
+```text
+A rule in plain language, judged by a model. Fails closed.
+```
+
+```python
+async def check(self, text: str, model: str) -> GuardrailResult
+```
+
+## GuardrailResult
+
+```python
+class GuardrailResult(passed: bool, feedback: str = ) -> None
+```
+
+```text
+Whether the text passed and, if not, what to change.
+```
+
+## PlanningConfig
+
+```python
+class PlanningConfig(upfront: bool = False, model: str | None = None) -> None
+```
+
+```text
+``Agent(planning=PlanningConfig())`` gives the model an ``update_plan`` tool.
+
+``upfront=True`` also drafts the plan with one extra model call before the
+run starts (``model`` defaults to the agent's).
+```
+
+## Knowledge
+
+```python
+class Knowledge(embedding_model: str | None = None, *, store: VectorStore | None = None, chunk_size: int = 1200, chunk_overlap: int = 200, top_k: int = 4) -> None
+```
+
+```text
+``Agent(knowledge=...)`` gives the model a ``search_knowledge`` tool.
+
+With ``embedding_model`` (for example ``"openai/text-embedding-3-small"``)
+passages are ranked by meaning; without one, by the words they share with
+the query, which needs no API calls.
+```
+
+```python
+async def add_text(self, text: str, source: str) -> int
+async def add_file(self, path: str | Path, source: str = ) -> int
+async def remove(self, source: str) -> None
+async def search(self, query: str, k: int | None = None) -> list[SearchResult]
+def tool_def(self) -> ToolDef
+```
+
+## VectorStore
+
+```python
+class VectorStore()
+```
+
+```text
+Holds chunks. The built-in stores are scanned in full on each search, which
+suits thousands of chunks; implement this over a vector database for more.
+```
+
+```python
+async def replace(self, source: str, chunks: list[Chunk]) -> None
+async def delete(self, source: str) -> None
+async def all_chunks(self) -> list[Chunk]
+```
+
+## InMemoryVectorStore
+
+```python
+class InMemoryVectorStore() -> None
+```
+
+```text
+Chunks that last as long as the process.
+```
+
+```python
+async def replace(self, source: str, chunks: list[Chunk]) -> None
+async def delete(self, source: str) -> None
+async def all_chunks(self) -> list[Chunk]
+```
+
+## SQLiteVectorStore
+
+```python
+class SQLiteVectorStore(path: str | Path) -> None
+```
+
+```text
+Chunks in one database file.
+```
+
+```python
+async def replace(self, source: str, chunks: list[Chunk]) -> None
+async def delete(self, source: str) -> None
+async def all_chunks(self) -> list[Chunk]
+```

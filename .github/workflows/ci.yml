@@ -1,8 +1,8 @@
 name: CI
 
 # Runs only when code that can actually break the build changes.
-# Documentation-only commits (pages/**, *.md, examples/**) intentionally do NOT
-# trigger CI — there is nothing for ruff/mypy/pytest to validate in them.
+# pages/**, *.md and examples/** commits intentionally do NOT trigger CI. The
+# Mintlify site in docs/ does, so it is validated before it is published.
 on:
   push:
     branches: [main]
@@ -10,6 +10,9 @@ on:
       - "src/**"
       - "tests/**"
       - "pyproject.toml"
+      - "docs/**"
+      - ".github/scripts/**"
+      - "CHANGELOG.md"
       - ".github/workflows/ci.yml"
   pull_request:
     branches: [main]
@@ -17,6 +20,9 @@ on:
       - "src/**"
       - "tests/**"
       - "pyproject.toml"
+      - "docs/**"
+      - ".github/scripts/**"
+      - "CHANGELOG.md"
       - ".github/workflows/ci.yml"
   workflow_dispatch:
 
@@ -69,6 +75,30 @@ jobs:
               )
           print(f"Version OK: {pyproject_version}")
           EOF
+
+  docs:
+    name: Docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: |
+          pip install -e .
+          npm i -g mint
+      - name: API reference and changelog are current
+        run: python .github/scripts/gen_docs_reference.py --check
+      - name: Validate the site
+        working-directory: docs
+        run: |
+          mint validate
+          mint broken-links
 
   audit:
     name: Dependency audit
@@ -123,7 +153,9 @@ jobs:
         env:
           DEEPCREW_TEST_POSTGRES_URL: postgresql://postgres@localhost:5432/deepcrew
           DEEPCREW_TEST_MONGO_URL: mongodb://localhost:27017
-        run: pytest --cov=deepcrew --cov-report=xml
+        run: |
+          docker pull -q python:3.12-slim
+          pytest --cov=deepcrew --cov-report=xml
 
   live:
     name: Live tests (Gemini)

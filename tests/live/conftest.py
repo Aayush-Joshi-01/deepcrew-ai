@@ -132,6 +132,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         marker = item.get_closest_marker("live")
         if marker is None:
             continue
+        # One worker: the tests share a rate limit and rewrite one ledger file.
+        item.add_marker(pytest.mark.xdist_group("live"))
         if not (run_live or relive):
             item.add_marker(pytest.mark.skip(reason="live test (pass --live to run)"))
             continue

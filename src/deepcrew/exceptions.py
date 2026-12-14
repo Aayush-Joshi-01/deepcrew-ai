@@ -53,6 +53,32 @@ class ConversationNotFoundError(ChatError):
     """The requested conversation does not exist."""
 
 
+class ArtifactError(DeepCrewError):
+    """An invalid artifact id or change."""
+
+
+class CheckpointError(DeepCrewError):
+    """A run could not be checkpointed, resumed or forked."""
+
+
+class SandboxError(DeepCrewError):
+    """A sandbox could not be created, or an operation in it was refused."""
+
+
+class GuardrailError(DeepCrewError):
+    """Input or output broke a guardrail."""
+
+    def __init__(self, guardrail: str, feedback: str, stage: str) -> None:
+        super().__init__(f"{stage.capitalize()} rejected by {guardrail!r}: {feedback}")
+        self.guardrail = guardrail
+        self.feedback = feedback
+        self.stage = stage
+
+
+class KnowledgeError(DeepCrewError):
+    """A document could not be read or searched."""
+
+
 class ContentError(DeepCrewError):
     """Raised for invalid, unreadable, oversized, or unsupported multimodal content."""
 

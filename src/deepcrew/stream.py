@@ -18,7 +18,15 @@ _TERMINAL_EVENTS: frozenset[EventType] = frozenset(
 )
 
 _CHAT_EVENTS: frozenset[EventType] = (
-    frozenset({EventType.TEXT_DELTA, EventType.FOLLOW_UPS}) | _TERMINAL_EVENTS
+    frozenset(
+        {
+            EventType.TEXT_DELTA,
+            EventType.FOLLOW_UPS,
+            # A chat UI must drop the rejected text it has already shown.
+            EventType.GUARDRAIL_FAILED,
+        }
+    )
+    | _TERMINAL_EVENTS
 )
 
 _STANDARD_EVENTS: frozenset[EventType] = _CHAT_EVENTS | frozenset(
@@ -35,6 +43,13 @@ _STANDARD_EVENTS: frozenset[EventType] = _CHAT_EVENTS | frozenset(
         EventType.USAGE,
         EventType.COMPACTION_START,
         EventType.COMPACTION_DONE,
+        EventType.ARTIFACT_CREATED,
+        EventType.ARTIFACT_UPDATED,
+        EventType.SANDBOX_START,
+        EventType.SANDBOX_OUTPUT,
+        EventType.SANDBOX_EXIT,
+        EventType.PLAN_UPDATED,
+        EventType.KNOWLEDGE_RETRIEVED,
     }
 )
 

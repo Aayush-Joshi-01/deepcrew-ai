@@ -7,9 +7,32 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [0.7.0] — 2026-12-15 — Chat, sandboxes and knowledge
+
+The first release under AGPL-3.0-or-later. New features are opt-in.
 
 ### Added
+- **Guardrails**: `Agent(guardrails=Guardrails(input=, output=))` with `FunctionGuardrail` or
+  `LLMGuardrail`. A rejected answer is retried with feedback (`GUARDRAIL_FAILED` event), then
+  raises `GuardrailError`.
+- **Planning**: `Agent(planning=PlanningConfig())` adds an `update_plan` to-do tool and
+  `PLAN_UPDATED` events; `upfront=True` drafts the plan before the run.
+- **Knowledge (RAG)**: `Agent(knowledge=Knowledge(...))` searches documents and cites passages.
+  Text, Markdown, CSV and HTML, plus PDF and Word with the `knowledge` extra; embeddings via
+  LiteLLM or keyword search; in-memory and SQLite stores.
+- **Code execution**: `Agent(code_execution=CodeExecutionConfig())` gives the agent tools to run
+  Python and shell commands and manage files. `DockerSandbox` (no network, non-root, read-only
+  root, resource limits), `E2BSandbox` (`e2b` extra) or `LocalSandbox` (no isolation, needs
+  `allow_unsafe=True`). Sandboxes never fall back to a weaker one. `SandboxManager` keeps one
+  per conversation. `SANDBOX_START` / `SANDBOX_OUTPUT` / `SANDBOX_EXIT` events, and
+  `CodeExecutionSkill(sandbox=...)`.
+- **Artifacts**: `Agent(artifacts=InMemoryArtifactStore())` or `FileArtifactStore(path)` gives
+  the agent `create_artifact`, `update_artifact` and `read_artifact`, with every version kept and
+  `ARTIFACT_CREATED` / `ARTIFACT_UPDATED` events. Each chat conversation gets its own.
+- **Checkpoints**: `run_agent(..., checkpointer=, run_id=)` saves state after each model reply and
+  tool result; `resume_agent` continues without repeating finished tool calls, and
+  `checkpointer.fork` branches from any point. `InMemoryCheckpointer`, `SQLiteCheckpointer` or
+  your own `Checkpointer`. `WorkflowBuilder.run` / `.stream` take the same two arguments.
 - **Chat management**: `ChatSession` with branching (edit, regenerate, switch, fork), rename,
   search, export, per-conversation model switching, and partial replies kept on cancel.
 - **Chat stores**: in-memory, SQLite, PostgreSQL (`postgres` extra), MongoDB (`mongo` extra),
@@ -44,6 +67,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The FastAPI `/complete` response leaves out `messages`, which holds raw tool output.
 
 ### Fixed
+- Streaming a workflow no longer fails when DEBUG logging is on.
 - Observability built a new `TracerProvider` and exporter thread for every span. With no
   `otel_endpoint` it now uses the application's own provider.
 
@@ -490,6 +514,7 @@ additions are opt-in and fully backward compatible — an unconfigured `LoopConf
 - 37 unit tests; all passing on Python 3.13
 - 4 runnable examples
 
+[0.7.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.4.0...v0.6.0
 [0.4.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.3.0...v0.4.0

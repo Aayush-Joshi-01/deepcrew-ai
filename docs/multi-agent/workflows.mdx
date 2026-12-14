@@ -1,0 +1,30 @@
+---
+title: "Workflows"
+description: "Agents arranged as an explicit graph."
+---
+
+<Prompt description="Implement Workflows with an AI assistant" actions={["copy", "cursor"]}>
+I'm building a Python project with the deepcrew-ai library (pip install deepcrew-ai). I want a DAG of agents with WorkflowBuilder.
+
+First confirm the import paths and signatures against the installed package version, then write working code for my use case and explain the edge cases I should handle.
+
+My use case: [describe what you're building here]
+</Prompt>
+
+```python
+from deepcrew import Agent, WorkflowBuilder
+
+model = "openai/gpt-4o-mini"
+workflow = (
+    WorkflowBuilder()
+    .add_agent("research", Agent(name="r", model=model), task="Research {input}")
+    .add_agent("code", Agent(name="c", model=model), task="Write code for {input}")
+    .add_agent("report", Agent(name="w", model=model), task="Combine {research} and {code}")
+    .then("research", "report")
+    .then("code", "report")
+)
+result = await workflow.run("a news scraper")
+print(result.final_output.text)
+```
+
+Nodes that do not depend on each other run in parallel. `workflow.stream(...)` yields events. Pass `checkpointer=` and `run_id=` to [resume after a failure](/operations/checkpoints).

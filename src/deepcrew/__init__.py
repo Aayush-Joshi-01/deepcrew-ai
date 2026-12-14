@@ -41,6 +41,12 @@ from typing import TYPE_CHECKING, Any
 
 from deepcrew.agent import Agent
 from deepcrew.apex import ApexCitation, ApexConfig, APEXSynthesizer
+from deepcrew.artifacts import (
+    Artifact,
+    ArtifactStore,
+    FileArtifactStore,
+    InMemoryArtifactStore,
+)
 from deepcrew.chat import (
     ChatMessage,
     ChatSession,
@@ -48,6 +54,12 @@ from deepcrew.chat import (
     Conversation,
     InMemoryChatStore,
     SQLiteChatStore,
+)
+from deepcrew.checkpoint import (
+    Checkpoint,
+    Checkpointer,
+    InMemoryCheckpointer,
+    SQLiteCheckpointer,
 )
 from deepcrew.content import (
     ContentPart,
@@ -72,21 +84,39 @@ from deepcrew.context import (
 )
 from deepcrew.episodic_memory import Episode, EpisodicMemory
 from deepcrew.exceptions import (
+    ArtifactError,
     ChatError,
+    CheckpointError,
     ContentError,
     ConversationNotFoundError,
     DeepCrewError,
     DeepCrewMemoryError,
+    GuardrailError,
+    KnowledgeError,
     LoopConvergedError,
     MaxTurnsError,
     MCPError,
     OutputParseError,
     RouterError,
+    SandboxError,
     SkillError,
     ToolError,
     WorkflowError,
 )
+from deepcrew.guardrails import (
+    FunctionGuardrail,
+    Guardrail,
+    GuardrailResult,
+    Guardrails,
+    LLMGuardrail,
+)
 from deepcrew.hooks import AgentHooks
+from deepcrew.knowledge import (
+    InMemoryVectorStore,
+    Knowledge,
+    SQLiteVectorStore,
+    VectorStore,
+)
 from deepcrew.logging_config import LoggingConfig, configure_logging, get_logger
 from deepcrew.loop import LoopConfig, LoopState, run_agent_loop, search_loop
 from deepcrew.memory import FileMemoryProvider, InMemoryProvider, MemoryProvider
@@ -101,9 +131,20 @@ from deepcrew.models import (
 )
 from deepcrew.observability import ObservabilityConfig
 from deepcrew.orchestrator import Orchestrator
+from deepcrew.planning import PlanningConfig
 from deepcrew.procedural_memory import PlaybookEntry, ProceduralMemory
 from deepcrew.retry import FallbackChain, RetryPolicy
-from deepcrew.runner import run_agent
+from deepcrew.runner import resume_agent, run_agent
+from deepcrew.sandbox import (
+    CodeExecutionConfig,
+    DockerLimits,
+    DockerSandbox,
+    E2BSandbox,
+    ExecResult,
+    LocalSandbox,
+    Sandbox,
+    SandboxManager,
+)
 from deepcrew.skills import FunctionSkill, Skill, SkillRegistry, skill
 from deepcrew.skills.builtin import CodeExecutionSkill, SummarizeSkill, WebSearchSkill
 from deepcrew.spawner import SpawnRequest, ToolAllocator, make_spawn_tool, spawn_agent
@@ -130,7 +171,7 @@ from deepcrew.workflow import WorkflowBuilder
 
 logging.getLogger("deepcrew").addHandler(logging.NullHandler())
 
-__version__ = "0.6.1"
+__version__ = "0.7.0"
 
 if TYPE_CHECKING:
     from deepcrew.chat.mongo_store import MongoChatStore
@@ -147,11 +188,19 @@ __all__ = [
     "AgentResult",
     "ApexCitation",
     "ApexConfig",
+    # Artifacts and checkpoints
+    "Artifact",
+    "ArtifactError",
+    "ArtifactStore",
     "ChatError",
     "ChatMessage",
     "ChatSession",
     "ChatStore",
+    "Checkpoint",
+    "CheckpointError",
+    "Checkpointer",
     "ClearOldToolResults",
+    "CodeExecutionConfig",
     "CodeExecutionSkill",
     "CompactionResult",
     "CompactionStrategy",
@@ -165,16 +214,33 @@ __all__ = [
     "ConversationNotFoundError",
     "DeepCrewError",
     "DeepCrewMemoryError",
+    "DockerLimits",
+    "DockerSandbox",
     "DocumentPart",
+    "E2BSandbox",
     "Episode",
     "EpisodicMemory",
     "EventType",
+    "ExecResult",
     "FallbackChain",
+    "FileArtifactStore",
     "FileMemoryProvider",
+    "FunctionGuardrail",
     "FunctionSkill",
+    "Guardrail",
+    "GuardrailError",
+    "GuardrailResult",
+    "Guardrails",
     "ImagePart",
+    "InMemoryArtifactStore",
     "InMemoryChatStore",
+    "InMemoryCheckpointer",
     "InMemoryProvider",
+    "InMemoryVectorStore",
+    "Knowledge",
+    "KnowledgeError",
+    "LLMGuardrail",
+    "LocalSandbox",
     # Logging
     "LoggingConfig",
     # Loop / Search
@@ -194,6 +260,7 @@ __all__ = [
     "Orchestrator",
     "OrchestratorResult",
     "OutputParseError",
+    "PlanningConfig",
     "PlaybookEntry",
     "PostgresChatStore",
     "ProceduralMemory",
@@ -205,6 +272,11 @@ __all__ = [
     # Telemetry
     "RunTelemetry",
     "SQLiteChatStore",
+    "SQLiteCheckpointer",
+    "SQLiteVectorStore",
+    "Sandbox",
+    "SandboxError",
+    "SandboxManager",
     # Skills
     "Skill",
     "SkillError",
@@ -223,6 +295,7 @@ __all__ = [
     "ToolContext",
     "ToolDef",
     "ToolError",
+    "VectorStore",
     # Verifier
     "Verifier",
     "VerifierConfig",
@@ -251,6 +324,7 @@ __all__ = [
     "pdf",
     "queue_to_stream",
     "register_model",
+    "resume_agent",
     "run_agent",
     "run_agent_loop",
     "search_loop",

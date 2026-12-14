@@ -1,0 +1,225 @@
+---
+title: "Multi-agent"
+description: "Signatures and docstrings for multi-agent."
+---
+
+## Orchestrator
+
+```python
+class Orchestrator(agents: list[Agent], router_model: str = openai/gpt-4o-mini, synthesizer_model: str | None = None, apex_model: str | None = None, apex_config: ApexConfig | None = None, router_system_prompt: str | None = None, synthesizer_system_prompt: str | None = None, max_parallel_agents: int = 5, global_tools: list[ToolDef] | None = None, enable_spawn: bool = False, max_spawn_depth: int = 2, spawn_complexity_check: Verifier | None = None) -> None
+```
+
+```text
+Automated multi-agent orchestrator with APEX (Assembly & Precision Executor) synthesis.
+
+Runs a three-stage pipeline:
+
+1. **Router / NIA** (Navigator & Intelligence Allocator) — a lightweight
+   LLM call that reads the user query and the list of available agents,
+   then decides whether to route to a single agent or fan out to multiple
+   agents running in parallel. When ``global_tools`` are provided, NIA
+   also performs intelligent tool allocation per agent.
+2. **Execution** — the chosen agent(s) run via :func:`run_agent`, either
+   one at a time or concurrently via ``asyncio.gather``. When
+   ``enable_spawn=True``, every agent receives a ``spawn_agent`` meta-tool
+   so it can dynamically create sub-agents mid-loop.
+3. **APEX** (Assembly & Precision Executor) — if multiple agents ran, the
+   APEX synthesizer merges their outputs with confidence scoring and
+   optional source citation.
+
+Parameters
+----------
+agents:
+    The pool of agents the orchestrator can choose from.
+router_model:
+    LiteLLM model string used for the routing decision.
+synthesizer_model:
+    Backward-compat alias for ``apex_model``.
+apex_model:
+    LiteLLM model string for the APEX synthesis step.
+    Defaults to ``router_model``.
+apex_config:
+    Fine-grained APEX configuration (confidence threshold, citations, etc.).
+router_system_prompt:
+    Override the built-in router system prompt.
+synthesizer_system_prompt:
+    Override the built-in synthesizer system prompt (used only when
+    ``apex_config`` is not set).
+max_parallel_agents:
+    Cap on the number of agents the router may spawn in parallel.
+global_tools:
+    Pool of ToolDefs available for intelligent allocation to agents.
+enable_spawn:
+    When True, inject a ``spawn_agent`` meta-tool into every running agent
+    so it can dynamically spawn sub-agents mid-loop.
+max_spawn_depth:
+    Hard, never-exceeded ceiling on nesting depth for recursive spawning
+    (a spawned sub-agent spawning its own sub-agent, and so on). Only
+    relevant when ``enable_spawn=True``. Defaults to 2 (one nested level).
+spawn_complexity_check:
+    Optional ``Verifier`` whose ``assess_complexity()`` gates whether a
+    newly-spawned sub-agent is worth giving its own nested spawn tool to,
+    below the hard ``max_spawn_depth`` cap.
+```
+
+```python
+async def run(self, query: str, context: dict[str, Any] | None = None, *, attachments: list[ContentPart] | None = None) -> OrchestratorResult
+def stream(self, query: str, context: dict[str, Any] | None = None, *, attachments: list[ContentPart] | None = None, policy: StreamPolicy | None = None) -> AsyncGenerator[StreamEvent, None]
+```
+
+## OrchestratorResult
+
+```python
+class OrchestratorResult(final_text: str, agent_results: list[AgentResult] = <factory>, router_result: AgentResult | None = None, total_input_tokens: int = 0, total_output_tokens: int = 0) -> None
+```
+
+```text
+Result produced by an automated orchestrator run.
+```
+
+## WorkflowBuilder
+
+```python
+class WorkflowBuilder(observability: ObservabilityConfig | None = None) -> None
+```
+
+```text
+Build an explicit DAG (directed acyclic graph) of agents.
+
+Each node is an Agent with a task template. Edges define dependencies:
+a successor node only runs after all its predecessors complete, and
+their outputs are available as template variables.
+
+Nodes at the same "level" (no pending dependencies between each other)
+run in parallel automatically.
+
+Example
+-------
+::
+
+    workflow = (
+        WorkflowBuilder()
+        .add_agent("research", researcher, task="{input}")
+        .add_agent("code", coder, task="{input}")
+        .add_agent("report", writer, task=(
+            "Combine this research:\n{research}\n\n"
+            "And this code:\n{code}\n\n"
+            "Into a final report."
+        ))
+        .then("research", "report")
+        .then("code", "report")
+    )
+
+    result = await workflow.run("Build a web scraper for news sites")
+    print(result.final_output.text)
+```
+
+```python
+def add_agent(self, name: str, agent: Agent, task: str | Callable[[dict[str, Any]], str] = {input}) -> WorkflowBuilder
+def then(self, predecessor: str, successor: str) -> WorkflowBuilder
+async def run(self, initial_input: str, context: dict[str, Any] | None = None, *, checkpointer: Checkpointer | None = None, run_id: str | None = None) -> WorkflowResult
+def stream(self, initial_input: str, context: dict[str, Any] | None = None, *, policy: StreamPolicy | None = None, checkpointer: Checkpointer | None = None, run_id: str | None = None) -> AsyncGenerator[StreamEvent, None]
+```
+
+## WorkflowResult
+
+```python
+class WorkflowResult(outputs: dict[str, AgentResult], final_output: AgentResult | None, total_input_tokens: int = 0, total_output_tokens: int = 0) -> None
+```
+
+```text
+Result produced by a completed workflow run.
+```
+
+## APEXSynthesizer
+
+```python
+class APEXSynthesizer(model: str, config: ApexConfig | None = None) -> None
+```
+
+```text
+APEX (Assembly & Precision Executor) — the intelligent synthesis engine for deepcrew-ai.
+
+Merges parallel agent outputs into a single cohesive response with
+confidence scoring and optional source citation.
+```
+
+```python
+async def synthesize(self, original_query: str, results: list[AgentResult], queue: asyncio.Queue[StreamEvent | None] | None = None, tool_defs: list[ToolDef] | None = None) -> AgentResult
+def build_citations(self, results: list[AgentResult], synthesis: str) -> list[ApexCitation]
+```
+
+## ApexConfig
+
+```python
+class ApexConfig(confidence_threshold: float = 0.7, cite_sources: bool = True, allow_tools: bool = False, system_prompt: str | None = None) -> None
+```
+
+```text
+Configuration for the APEX synthesizer.
+```
+
+## LoopConfig
+
+```python
+class LoopConfig(max_iterations: int = 5, convergence_fn: Callable[[AgentResult], bool] | None = None, stop_condition: Callable[[AgentResult], bool] | None = None, refine_prompt: str = Your previous answer was not yet complete or sufficiently accurate. Please refine and improve it., verifier: Verifier | None = None, procedural_memory: ProceduralMemory | None = None, task_tag: str | None = None, episodic_memory: EpisodicMemory | None = None, adaptive: bool = False, min_improvement: float = 0.02, plateau_patience: int = 2, branches: int = 1, auto_extract_skill: bool = False, skill_confidence_threshold: float = 0.85) -> None
+```
+
+```text
+Controls the outer iteration loop over full agent runs.
+```
+
+## Verifier
+
+```python
+class Verifier(config: VerifierConfig | None = None) -> None
+```
+
+```text
+Grades an agent's result against the original query, producing structured
+feedback (score + specific issues + a concrete suggestion) instead of a
+single boolean convergence check.
+```
+
+```python
+async def evaluate(self, query: str, result: AgentResult, *, default_model: str) -> VerifierFeedback
+async def assess_complexity(self, task: str, *, default_model: str) -> bool
+```
+
+## VerifierConfig
+
+```python
+class VerifierConfig(model: str | None = None, threshold: float = 0.8, rubric: str | None = None, evaluate_fn: Callable[[str, AgentResult], Awaitable[VerifierFeedback]] | None = None) -> None
+```
+
+```text
+Configuration for the :class:`Verifier`.
+```
+
+## SpawnRequest
+
+```python
+class SpawnRequest(task: str, tools: list[str] = <factory>, model: str | None = None, system_prompt: str | None = None, max_turns: int = 5, depth: int = 0) -> None
+```
+
+```text
+Parameters for dynamically spawning a sub-agent.
+```
+
+## spawn_agent
+
+```python
+async spawn_agent(request: SpawnRequest, all_tool_defs: list[ToolDef], parent_queue: asyncio.Queue[StreamEvent | None] | None = None, router_model: str = openai/gpt-4o-mini, parent_agent_id: str = parent, max_depth: int = 2, complexity_check: Verifier | None = None) -> AgentResult
+```
+
+```text
+Dynamically create and run a sub-agent with intelligently allocated tools.
+
+Emits a SPAWN_AGENT event before the sub-agent starts.
+
+If ``request.depth + 1 < max_depth``, the new sub-agent is itself given a
+spawn_agent tool so it can recursively decompose the task further --
+unless *complexity_check* is provided and its ``assess_complexity()``
+judges the task not worth decomposing. ``max_depth`` is a hard,
+never-exceeded ceiling on nesting depth (not on sibling fan-out).
+```

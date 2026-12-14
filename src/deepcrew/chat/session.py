@@ -59,7 +59,7 @@ class _TextTap(asyncio.Queue[StreamEvent | None]):
         if item is not None:
             if item.event is EventType.TEXT_DELTA:
                 self._turn.partial.append(item.data["chunk"])
-            elif item.event is EventType.TOOL_CALL:
+            elif item.event in (EventType.TOOL_CALL, EventType.GUARDRAIL_FAILED):
                 self._turn.partial.clear()
         self._target.put_nowait(item)
 
@@ -125,8 +125,11 @@ class ChatSession:
         return conversation
 
     async def delete(self, conversation_id: str) -> None:
-        """Remove a conversation and its messages."""
+        """Remove a conversation, its messages and any sandbox kept for it."""
         await self.store.delete_conversation(conversation_id)
+        code = self.agent.code_execution
+        if code and code.manager:
+            await code.manager.close(conversation_id)
         self._locks.pop(conversation_id, None)
 
     # --- messages and branches --------------------------------------------
@@ -333,8 +336,15 @@ class ChatSession:
         return result
 
     def _agent_for(self, conversation: Conversation) -> Agent:
+        # Each conversation gets its own artifacts.
+        artifacts = self.agent.artifacts
+        code = self.agent.code_execution
+        if code:
+            code = dataclasses.replace(code, session_key=conversation.id)
         return dataclasses.replace(
             self.agent,
+            artifacts=artifacts.scoped(conversation.id) if artifacts else None,
+            code_execution=code,
             model=conversation.model or self.agent.model,
             system_prompt=conversation.system_prompt or self.agent.system_prompt,
             context=self.context,

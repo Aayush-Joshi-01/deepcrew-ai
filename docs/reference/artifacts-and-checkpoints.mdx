@@ -1,0 +1,139 @@
+---
+title: "Artifacts and checkpoints"
+description: "Signatures and docstrings for artifacts and checkpoints."
+---
+
+## Artifact
+
+```python
+class Artifact(id: str, content: str, title: str = , kind: str = text, language: str = , version: int = 1, created_at: float = <factory>) -> None
+```
+
+```text
+One version of a document. Versions start at 1 and never change.
+```
+
+## ArtifactStore
+
+```python
+class ArtifactStore() -> None
+```
+
+```text
+Keeps every version of every artifact.
+
+Implement :meth:`put`, :meth:`get`, :meth:`list_artifacts` and :meth:`scoped`
+to use your own storage.
+```
+
+```python
+async def put(self, artifact: Artifact) -> None
+async def get(self, artifact_id: str, version: int | None = None) -> Artifact | None
+async def list_artifacts(self) -> list[Artifact]
+def scoped(self, namespace: str) -> ArtifactStore
+async def versions(self, artifact_id: str) -> list[Artifact]
+async def save(self, artifact_id: str, content: str, *, title: str = , kind: str = , language: str = ) -> Artifact
+async def replace(self, artifact_id: str, old: str, new: str) -> Artifact
+```
+
+## InMemoryArtifactStore
+
+```python
+class InMemoryArtifactStore() -> None
+```
+
+```text
+Artifacts that last as long as the process.
+```
+
+```python
+async def put(self, artifact: Artifact) -> None
+async def get(self, artifact_id: str, version: int | None = None) -> Artifact | None
+async def list_artifacts(self) -> list[Artifact]
+def scoped(self, namespace: str) -> ArtifactStore
+```
+
+## FileArtifactStore
+
+```python
+class FileArtifactStore(root: str | Path) -> None
+```
+
+```text
+One folder per artifact, one JSON file per version, under ``root``.
+```
+
+```python
+async def put(self, artifact: Artifact) -> None
+async def get(self, artifact_id: str, version: int | None = None) -> Artifact | None
+async def list_artifacts(self) -> list[Artifact]
+def scoped(self, namespace: str) -> ArtifactStore
+```
+
+## Checkpoint
+
+```python
+class Checkpoint(run_id: str, state: dict[str, Any], status: str = running, step: int = 0, parent_id: str | None = None, id: str = <factory>, created_at: float = <factory>) -> None
+```
+
+```text
+A run's state at one moment.
+
+``state`` holds the conversation, including tool arguments and results, so
+protect the store like the chat history itself. Agent configuration and
+API keys are not saved.
+```
+
+## Checkpointer
+
+```python
+class Checkpointer()
+```
+
+```text
+Implement :meth:`save`, :meth:`load`, :meth:`history` and :meth:`delete`.
+```
+
+```python
+async def save(self, checkpoint: Checkpoint) -> None
+async def load(self, checkpoint_id: str) -> Checkpoint | None
+async def history(self, run_id: str) -> list[Checkpoint]
+async def delete(self, run_id: str) -> None
+async def latest(self, run_id: str) -> Checkpoint | None
+async def fork(self, checkpoint_id: str, run_id: str | None = None) -> str
+```
+
+## InMemoryCheckpointer
+
+```python
+class InMemoryCheckpointer() -> None
+```
+
+```text
+Checkpoints that last as long as the process.
+```
+
+```python
+async def save(self, checkpoint: Checkpoint) -> None
+async def load(self, checkpoint_id: str) -> Checkpoint | None
+async def history(self, run_id: str) -> list[Checkpoint]
+async def delete(self, run_id: str) -> None
+```
+
+## SQLiteCheckpointer
+
+```python
+class SQLiteCheckpointer(path: str | Path) -> None
+```
+
+```text
+Checkpoints in one database file, so a run survives a restart.
+```
+
+```python
+async def save(self, checkpoint: Checkpoint) -> None
+async def load(self, checkpoint_id: str) -> Checkpoint | None
+async def history(self, run_id: str) -> list[Checkpoint]
+async def latest(self, run_id: str) -> Checkpoint | None
+async def delete(self, run_id: str) -> None
+```
