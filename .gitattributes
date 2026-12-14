@@ -1,0 +1,3 @@
+# Store text with LF everywhere so diffs do not depend on the contributor OS.
+* text=auto eol=lf
+*.png binary
