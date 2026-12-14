@@ -1,3 +1,5 @@
+"""The Agent: a model, its instructions, tools and behaviour."""
+
 from __future__ import annotations
 
 import asyncio

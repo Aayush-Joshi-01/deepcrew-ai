@@ -26,6 +26,7 @@ class Segments:
     recent: list[Group]
 
     def old_messages(self) -> list[Message]:
+        """The compactable messages, flattened."""
         return [m for group in self.old for m in group]
 
     def assemble(self, replacement: list[Message]) -> list[Message]:
@@ -35,6 +36,7 @@ class Segments:
 
 
 def group_messages(messages: list[Message]) -> list[Group]:
+    """Group each assistant tool call with its results."""
     groups: list[Group] = []
     for message in messages:
         follows_call = bool(groups) and "tool_calls" in groups[-1][0]
@@ -46,6 +48,7 @@ def group_messages(messages: list[Message]) -> list[Group]:
 
 
 def split(messages: list[Message], keep_recent: int) -> Segments:
+    """Separate what must be kept from what may be compacted."""
     start = 0
     while start < len(messages) and messages[start].get("role") == "system":
         start += 1

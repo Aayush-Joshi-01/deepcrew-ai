@@ -55,9 +55,11 @@ class FollowUpFilter:
 
     @property
     def found(self) -> bool:
+        """Whether the reply contained suggestions."""
         return self._block is not None
 
     def questions(self) -> list[str]:
+        """The suggested questions, at most the requested number."""
         if self._block is None:
             return []
         body = "".join(self._block).split(CLOSE_TAG, 1)[0]

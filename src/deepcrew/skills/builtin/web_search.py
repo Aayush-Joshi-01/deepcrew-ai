@@ -1,3 +1,5 @@
+"""Searching the web."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -24,9 +26,9 @@ class WebSearchSkill(Skill):
         "required": ["query"],
     }
 
-    async def execute(self, query: str, max_results: int = 5, **_: Any) -> str:  # type: ignore[override]
+    async def execute(self, query: str, max_results: int = 5, **_: Any) -> str:  # type: ignore[override]  # pylint: disable=arguments-differ
         try:
-            import httpx
+            import httpx  # pylint: disable=import-outside-toplevel  # reports if absent
         except ImportError:
             return f"[web_search] httpx not installed; cannot search for: {query}"
 
@@ -37,7 +39,7 @@ class WebSearchSkill(Skill):
                 resp = await client.get(url, params=params)
                 resp.raise_for_status()
                 data = resp.json()
-        except Exception as exc:
+        except Exception as exc:  # pylint: disable=broad-exception-caught  # tool result
             return f"[web_search] Error searching for {query!r}: {exc}"
 
         results: list[str] = []

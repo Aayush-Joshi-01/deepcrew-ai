@@ -32,6 +32,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `Agent(max_identical_tool_calls=...)` loop guard (off by default).
 
 ### Changed
+- Code is formatted with Black, and Pylint reports nothing on the package. Long functions are
+  split into modules (`engine`, `prompting`, `llm_stream`, `tool_exec`, `structured`,
+  `llm_call`); the public API is unchanged.
+- The HTTP, SSE and stdio MCP clients share one JSON-RPC implementation.
 - **License changed from MIT to AGPL-3.0-or-later**, with an author-attribution term (section
   7(b)) in `NOTICE`. Versions up to and including 0.6.1 remain available under MIT.
 - Closing or abandoning a stream (including a FastAPI client disconnect) now cancels the run.

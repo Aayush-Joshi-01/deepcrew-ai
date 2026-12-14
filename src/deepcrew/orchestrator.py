@@ -1,8 +1,8 @@
+"""Routing a query to one agent or several, then synthesizing."""
+
 from __future__ import annotations
 
 import asyncio
-import json
-import re
 import time
 from collections.abc import AsyncGenerator
 from typing import Any
@@ -13,6 +13,7 @@ from .agent import Agent
 from .apex import ApexConfig, APEXSynthesizer
 from .content import ContentPart, TextPart, describe_attachments
 from .exceptions import RouterError
+from .llm_call import ask_once, parse_json_object
 from .logging_config import elapsed_ms, get_logger
 from .runner import run_agent
 from .spawner import ToolAllocator, make_spawn_tool
@@ -71,6 +72,48 @@ def _build_user_message(task: str, attachments: list[ContentPart] | None) -> dic
     }
 
 
+def _log_routing(routing: dict[str, Any]) -> None:
+    mode = routing.get("route", "single")
+    if mode == "single":
+        agents = [routing.get("agent")]
+    else:
+        agents = [a.get("name") for a in routing.get("agents", [])]
+    log.info("routing decision", event="agent_start", mode=mode, agents=agents)
+
+
+def _collect_result(events: list[StreamEvent]) -> OrchestratorResult:
+    """Rebuild the run's result from the events it emitted."""
+    models: dict[str, str] = {}
+    text_parts: dict[str, list[str]] = {}
+    agent_results: list[AgentResult] = []
+    final_text = ""
+    for ev in events:
+        if ev.event == EventType.AGENT_START:
+            models[ev.agent_id] = ev.data.get("model", "")
+            text_parts[ev.agent_id] = []
+        elif ev.event == EventType.TEXT_DELTA:
+            text_parts.setdefault(ev.agent_id, []).append(ev.data.get("chunk", ""))
+        elif ev.event == EventType.AGENT_DONE:
+            agent_results.append(
+                AgentResult(
+                    agent_id=ev.agent_id,
+                    text="".join(text_parts.get(ev.agent_id, [])),
+                    input_tokens=ev.data.get("input_tokens", 0),
+                    output_tokens=ev.data.get("output_tokens", 0),
+                    model=models.get(ev.agent_id, ""),
+                )
+            )
+        elif ev.event == EventType.DONE:
+            final_text = ev.data.get("final_text", "")
+
+    return OrchestratorResult(
+        final_text=final_text,
+        agent_results=agent_results,
+        total_input_tokens=sum(r.input_tokens for r in agent_results),
+        total_output_tokens=sum(r.output_tokens for r in agent_results),
+    )
+
+
 class Orchestrator:
     """
     Automated multi-agent orchestrator with APEX (Assembly & Precision Executor) synthesis.
@@ -125,7 +168,7 @@ class Orchestrator:
         below the hard ``max_spawn_depth`` cap.
     """
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # public
         self,
         agents: list[Agent],
         router_model: str = "openai/gpt-4o-mini",
@@ -159,7 +202,7 @@ class Orchestrator:
     async def run(
         self,
         query: str,
-        context: dict[str, Any] | None = None,
+        context: dict[str, Any] | None = None,  # pylint: disable=unused-argument  # reserved
         *,
         attachments: list[ContentPart] | None = None,
     ) -> OrchestratorResult:
@@ -170,56 +213,14 @@ class Orchestrator:
         the router, which runs in JSON mode and only sees a text summary of
         how many attachments exist.
         """
-        events: list[StreamEvent] = []
         queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
-        task = asyncio.create_task(
-            self._orchestrate(query, context or {}, queue, attachments=attachments)
-        )
-
-        async for event in queue_to_stream(queue, task):
-            events.append(event)
-
-        # Reconstruct result from captured events
-        agent_results: list[AgentResult] = []
-        final_text = ""
-        total_in = total_out = 0
-
-        current_agent: dict[str, Any] = {}
-        text_parts: dict[str, list[str]] = {}
-
-        for ev in events:
-            if ev.event == EventType.AGENT_START:
-                current_agent[ev.agent_id] = ev.data.get("model", "")
-                text_parts[ev.agent_id] = []
-            elif ev.event == EventType.TEXT_DELTA:
-                text_parts.setdefault(ev.agent_id, []).append(ev.data.get("chunk", ""))
-            elif ev.event == EventType.AGENT_DONE:
-                text = "".join(text_parts.get(ev.agent_id, []))
-                agent_results.append(
-                    AgentResult(
-                        agent_id=ev.agent_id,
-                        text=text,
-                        input_tokens=ev.data.get("input_tokens", 0),
-                        output_tokens=ev.data.get("output_tokens", 0),
-                        model=current_agent.get(ev.agent_id, ""),
-                    )
-                )
-                total_in += ev.data.get("input_tokens", 0)
-                total_out += ev.data.get("output_tokens", 0)
-            elif ev.event == EventType.DONE:
-                final_text = ev.data.get("final_text", "")
-
-        return OrchestratorResult(
-            final_text=final_text,
-            agent_results=agent_results,
-            total_input_tokens=total_in,
-            total_output_tokens=total_out,
-        )
+        task = asyncio.create_task(self._orchestrate(query, queue, attachments=attachments))
+        return _collect_result([event async for event in queue_to_stream(queue, task)])
 
     def stream(
         self,
         query: str,
-        context: dict[str, Any] | None = None,
+        context: dict[str, Any] | None = None,  # pylint: disable=unused-argument  # reserved
         *,
         attachments: list[ContentPart] | None = None,
         policy: StreamPolicy | None = None,
@@ -231,9 +232,7 @@ class Orchestrator:
         it is a view over the stream only and never affects execution.
         """
         queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
-        task = asyncio.create_task(
-            self._orchestrate(query, context or {}, queue, attachments=attachments)
-        )
+        task = asyncio.create_task(self._orchestrate(query, queue, attachments=attachments))
         stream = queue_to_stream(queue, task)
         if policy is not None:
             stream = filter_stream(stream, policy)
@@ -242,7 +241,6 @@ class Orchestrator:
     async def _orchestrate(
         self,
         query: str,
-        context: dict[str, Any],
         queue: asyncio.Queue[StreamEvent | None],
         *,
         attachments: list[ContentPart] | None = None,
@@ -250,94 +248,16 @@ class Orchestrator:
         started = time.perf_counter()
         try:
             routing = await self._route(query, attachments=attachments)
-            _route_mode = routing.get("route", "single")
-            log.info(
-                "routing decision",
-                event="agent_start",
-                mode=_route_mode,
-                agents=(
-                    [routing.get("agent")]
-                    if _route_mode == "single"
-                    else [a.get("name") for a in routing.get("agents", [])]
-                ),
-            )
-            agent_results: list[AgentResult] = []
-
-            # Build spawn meta-tool if enabled
-            spawn_tool: ToolDef | None = None
-            if self._enable_spawn and self._global_tools:
-                spawn_tool = make_spawn_tool(
-                    self._global_tools,
-                    queue,
-                    self.router_model,
-                    "orchestrator",
-                    current_depth=0,
-                    max_depth=self._max_spawn_depth,
-                    complexity_check=self._spawn_complexity_check,
-                )
-
+            _log_routing(routing)
+            spawn_tools = self._spawn_tools(queue)
             if routing["route"] == "single":
-                agent_name = routing.get("agent", "")
-                agent = self._get_agent(agent_name)
-                task_override = routing.get("task", query)
-                extra_tools = await self._get_allocated_tools(routing, agent_name)
-                if spawn_tool:
-                    extra_tools = [spawn_tool, *extra_tools]
-                result = await run_agent(
-                    agent,
-                    [_build_user_message(task_override, attachments)],
-                    tool_defs=(await agent.get_tool_defs() + extra_tools) if extra_tools else None,
-                    queue=queue,
-                    agent_id=agent_name,
-                )
-                agent_results.append(result)
-                final_text = result.text
-
+                result = await self._run_single(routing, query, queue, attachments, spawn_tools)
+                agent_results, final_text = [result], result.text
             else:
-                specs = routing.get("agents", [])[: self.max_parallel_agents]
-                log.info("fan-out start", event="agent_start", n_agents=len(specs))
-                parallel_coros = []
-                for spec in specs:
-                    agent = self._get_agent(spec["name"])
-                    extra_tools = await self._get_allocated_tools(spec, spec["name"])
-                    if spawn_tool:
-                        extra_tools = [spawn_tool, *extra_tools]
-                    if extra_tools:
-                        base_tools = await agent.get_tool_defs()
-                        merged = base_tools + extra_tools
-                    else:
-                        merged = None
-                    # Every parallel agent gets the full attachment set: the router
-                    # cannot reliably partition images/documents across sub-tasks,
-                    # so duplication is the safe default.
-                    parallel_coros.append(
-                        run_agent(
-                            agent,
-                            [_build_user_message(spec.get("task", query), attachments)],
-                            tool_defs=merged,
-                            queue=queue,
-                            agent_id=spec["name"],
-                        )
-                    )
-
-                parallel_results = await asyncio.gather(
-                    *parallel_coros,
-                    return_exceptions=True,
+                agent_results = await self._run_parallel(
+                    routing, query, queue, attachments, spawn_tools
                 )
-
-                for r in parallel_results:
-                    if isinstance(r, BaseException):
-                        log.warning(
-                            "parallel agent failed",
-                            error_type=type(r).__name__,
-                            error=str(r),
-                        )
-                        await queue.put(make_error_event("orchestrator", str(r)))
-                    else:
-                        agent_results.append(r)
-
-                apex_result = await self._apex.synthesize(query, agent_results, queue)
-                final_text = apex_result.text
+                final_text = (await self._apex.synthesize(query, agent_results, queue)).text
 
             log.info(
                 "orchestrator done",
@@ -346,11 +266,92 @@ class Orchestrator:
                 duration_ms=elapsed_ms(started),
             )
             await queue.put(StreamEvent(EventType.DONE, {"final_text": final_text}, "orchestrator"))
-        except Exception as exc:
+        except Exception as exc:  # pylint: disable=broad-exception-caught  # becomes an event
             log.exception("orchestrator run failed", event="error")
             await queue.put(make_error_event("orchestrator", str(exc)))
         finally:
             await queue.put(None)
+
+    def _spawn_tools(self, queue: asyncio.Queue[StreamEvent | None]) -> list[ToolDef]:
+        """The spawn meta-tool, when spawning is enabled."""
+        if not (self._enable_spawn and self._global_tools):
+            return []
+        return [
+            make_spawn_tool(
+                self._global_tools,
+                queue,
+                self.router_model,
+                "orchestrator",
+                current_depth=0,
+                max_depth=self._max_spawn_depth,
+                complexity_check=self._spawn_complexity_check,
+            )
+        ]
+
+    async def _tools_for(
+        self, agent: Agent, spec: dict[str, Any], spawn_tools: list[ToolDef]
+    ) -> list[ToolDef] | None:
+        """The agent's tools plus allocated ones; None when there is nothing to add."""
+        extra = [*spawn_tools, *await self._get_allocated_tools(spec)]
+        return await agent.get_tool_defs() + extra if extra else None
+
+    async def _run_single(
+        self,
+        routing: dict[str, Any],
+        query: str,
+        queue: asyncio.Queue[StreamEvent | None],
+        attachments: list[ContentPart] | None,
+        spawn_tools: list[ToolDef],
+    ) -> AgentResult:
+        name = routing.get("agent", "")
+        agent = self._get_agent(name)
+        return await run_agent(
+            agent,
+            [_build_user_message(routing.get("task", query), attachments)],
+            tool_defs=await self._tools_for(agent, routing, spawn_tools),
+            queue=queue,
+            agent_id=name,
+        )
+
+    async def _run_parallel(
+        self,
+        routing: dict[str, Any],
+        query: str,
+        queue: asyncio.Queue[StreamEvent | None],
+        attachments: list[ContentPart] | None,
+        spawn_tools: list[ToolDef],
+    ) -> list[AgentResult]:
+        """Fan out. A failed agent is reported and left out; the rest still count."""
+        specs = routing.get("agents", [])[: self.max_parallel_agents]
+        log.info("fan-out start", event="agent_start", n_agents=len(specs))
+        runs = []
+        for spec in specs:
+            agent = self._get_agent(spec["name"])
+            # Every parallel agent gets the full attachment set: the router cannot
+            # reliably partition images/documents across sub-tasks, so duplication
+            # is the safe default.
+            runs.append(
+                run_agent(
+                    agent,
+                    [_build_user_message(spec.get("task", query), attachments)],
+                    tool_defs=await self._tools_for(agent, spec, spawn_tools),
+                    queue=queue,
+                    agent_id=spec["name"],
+                )
+            )
+
+        results: list[AgentResult] = []
+        for outcome in await asyncio.gather(*runs, return_exceptions=True):
+            if isinstance(outcome, BaseException):
+                log.warning(
+                    "parallel agent failed",
+                    error_type=type(outcome).__name__,
+                    error=str(outcome),
+                )
+                await queue.put(make_error_event("orchestrator", str(outcome)))
+            else:
+                results.append(outcome)
+        return results
 
     async def _route(
         self, query: str, *, attachments: list[ContentPart] | None = None
@@ -381,28 +382,18 @@ class Orchestrator:
                 f"{query}\n\n{attachment_note} will be provided to the executing agent(s)."
             )
 
-        resp = await litellm.acompletion(
-            model=self.router_model,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": router_query},
-            ],
-            stream=False,
+        raw = await ask_once(
+            self.router_model,
+            router_query,
+            system=system,
             response_format={"type": "json_object"},
         )
-        raw = resp.choices[0].message.content or "{}"
-        try:
-            return json.loads(raw)
-        except json.JSONDecodeError:
-            m = re.search(r"\{.*\}", raw, re.DOTALL)
-            if m:
-                try:
-                    return json.loads(m.group())
-                except json.JSONDecodeError:
-                    pass
-            raise RouterError(f"Router returned invalid JSON: {raw!r}") from None
+        routing = parse_json_object(raw)
+        if routing is None:
+            raise RouterError(f"Router returned invalid JSON: {raw!r}")
+        return routing
 
-    async def _get_allocated_tools(self, spec: dict[str, Any], agent_name: str) -> list[ToolDef]:
+    async def _get_allocated_tools(self, spec: dict[str, Any]) -> list[ToolDef]:
         """Return globally-allocated tools for a routing spec entry."""
         if not self._global_tools:
             return []

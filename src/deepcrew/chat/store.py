@@ -1,3 +1,5 @@
+"""The storage interface behind ChatSession, and its in-memory version."""
+
 from __future__ import annotations
 
 import copy
@@ -20,7 +22,8 @@ class ChatStore(ABC):
         """Insert or replace a conversation."""
 
     @abstractmethod
-    async def get_conversation(self, conversation_id: str) -> Conversation | None: ...
+    async def get_conversation(self, conversation_id: str) -> Conversation | None:
+        """The conversation, or None if there is no such id."""
 
     @abstractmethod
     async def list_conversations(
@@ -33,7 +36,8 @@ class ChatStore(ABC):
         """Remove a conversation and its messages."""
 
     @abstractmethod
-    async def add_message(self, message: ChatMessage) -> None: ...
+    async def add_message(self, message: ChatMessage) -> None:
+        """Append a message to its conversation."""
 
     @abstractmethod
     async def get_messages(self, conversation_id: str) -> list[ChatMessage]:

@@ -1,13 +1,12 @@
+"""A model-based critic that scores answers."""
+
 from __future__ import annotations
 
-import json
-import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-import litellm
-
+from .llm_call import ask_once, parse_json_object
 from .logging_config import get_logger
 from .types import AgentResult
 
@@ -75,21 +74,7 @@ class Verifier:
         system = _VERIFIER_SYSTEM.format(rubric_section=rubric_section)
         prompt = f"Original query: {query}\n\nAnswer to grade:\n{result.text}"
 
-        try:
-            resp = await litellm.acompletion(
-                model=model,
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": prompt},
-                ],
-                stream=False,
-                response_format={"type": "json_object"},
-            )
-            raw = resp.choices[0].message.content or "{}"
-            data = self._parse_json(raw)
-        except Exception:
-            data = {}
-
+        data = await self._ask_for_grade(model, prompt, system)
         score = self._coerce_score(data.get("score"))
         issues_raw = data.get("issues")
         issues = [str(i) for i in issues_raw] if isinstance(issues_raw, list) else []
@@ -108,6 +93,16 @@ class Verifier:
             passed=feedback.converged,
         )
         return feedback
+
+    async def _ask_for_grade(self, model: str, prompt: str, system: str) -> dict[str, Any]:
+        try:
+            raw = await ask_once(
+                model, prompt, system=system, response_format={"type": "json_object"}
+            )
+        except Exception:  # pylint: disable=broad-exception-caught  # grade as 0
+            log.warning("verifier call failed; scoring the answer 0", exc_info=True)
+            return {}
+        return parse_json_object(raw) or {}
 
     async def assess_complexity(self, task: str, *, default_model: str) -> bool:
         """
@@ -129,33 +124,14 @@ class Verifier:
             'Respond with ONLY valid JSON: {"needs_decomposition": true|false}'
         )
         try:
-            resp = await litellm.acompletion(
-                model=model,
-                messages=[{"role": "user", "content": prompt}],
-                stream=False,
-                response_format={"type": "json_object"},
-            )
-            raw = resp.choices[0].message.content or "{}"
-            data = self._parse_json(raw)
+            raw = await ask_once(model, prompt, response_format={"type": "json_object"})
+            data = parse_json_object(raw) or {}
             value = data.get("needs_decomposition")
             if isinstance(value, bool):
                 return value
-        except Exception:
-            pass
+        except Exception:  # pylint: disable=broad-exception-caught  # optional gate
+            log.debug("complexity check failed; allowing decomposition", exc_info=True)
         return True
-
-    @staticmethod
-    def _parse_json(raw: str) -> dict[str, Any]:
-        try:
-            return json.loads(raw)
-        except json.JSONDecodeError:
-            m = re.search(r"\{.*\}", raw, re.DOTALL)
-            if m:
-                try:
-                    return json.loads(m.group())
-                except json.JSONDecodeError:
-                    pass
-        return {}
 
     @staticmethod
     def _coerce_score(value: Any) -> float:

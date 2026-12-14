@@ -1,3 +1,5 @@
+"""Result and event types shared across the library."""
+
 from __future__ import annotations
 
 import json
@@ -8,6 +10,8 @@ from typing import Any
 
 
 class EventType(StrEnum):
+    """Every kind of event a run can emit."""
+
     AGENT_START = "agent_start"
     TEXT_DELTA = "text_delta"
     THINKING_DELTA = "thinking_delta"
@@ -60,6 +64,7 @@ class StreamEvent:
         return f"event: {self.event.value}\ndata: {json.dumps(payload)}\n\n"
 
     def to_dict(self) -> dict[str, Any]:
+        """As a JSON-friendly dict."""
         return {"event": self.event.value, "agent_id": self.agent_id, **self.data}
 
 
@@ -72,6 +77,16 @@ class ToolDef:
     parameters: dict[str, Any]
     _callable: Callable[..., Any] | None = field(default=None, repr=False)
     _mcp_client: Any | None = field(default=None, repr=False)
+
+    @property
+    def function(self) -> Callable[..., Any] | None:
+        """The Python callable behind this tool, if it is a local one."""
+        return self._callable
+
+    @property
+    def mcp_client(self) -> Any | None:
+        """The MCP client that serves this tool, if it is a remote one."""
+        return self._mcp_client
 
 
 @dataclass
@@ -101,6 +116,7 @@ class AgentResult:
 
     @property
     def total_tokens(self) -> int:
+        """Input plus output tokens."""
         return self.input_tokens + self.output_tokens
 
 
@@ -115,6 +131,7 @@ class WorkflowResult:
 
     @property
     def total_tokens(self) -> int:
+        """Input plus output tokens."""
         return self.total_input_tokens + self.total_output_tokens
 
 
@@ -130,4 +147,5 @@ class OrchestratorResult:
 
     @property
     def total_tokens(self) -> int:
+        """Input plus output tokens."""
         return self.total_input_tokens + self.total_output_tokens

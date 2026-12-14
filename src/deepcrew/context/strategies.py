@@ -36,6 +36,8 @@ _SUMMARY_PROMPT = (
 
 @dataclass
 class StrategyResult:
+    """What one strategy did."""
+
     messages: list[Message]
     summary: str | None = None
     # How many leading non-system messages the summary stands for.
@@ -47,6 +49,8 @@ class StrategyResult:
 
 
 class CompactionStrategy(ABC):
+    """One way of making a conversation smaller."""
+
     name: str
     # True if it discards information outright; skipped by a manual compact().
     drops_history: bool = False

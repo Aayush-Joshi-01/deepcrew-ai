@@ -1,3 +1,5 @@
+"""Memory kept in the process."""
+
 from __future__ import annotations
 
 from .base import MemoryProvider

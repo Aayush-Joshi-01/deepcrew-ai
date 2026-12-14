@@ -1,3 +1,5 @@
+"""The refinement loop: run, grade, improve, until good enough."""
+
 from __future__ import annotations
 
 import asyncio
@@ -7,6 +9,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from . import engine
+from .agent import Agent
+from .apex import APEXSynthesizer
 from .content import extract_text
 from .exceptions import LoopConvergedError
 from .logging_config import get_logger
@@ -16,7 +21,6 @@ from .types import AgentResult, EventType, StreamEvent, ToolDef
 from .verifier import Verifier, VerifierFeedback
 
 if TYPE_CHECKING:
-    from .agent import Agent
     from .episodic_memory import EpisodicMemory
 
 log = get_logger("loop")
@@ -114,310 +118,272 @@ async def run_agent_loop(
     this loop re-prompts the agent with a refinement message when the result
     does not satisfy convergence_fn.
     """
-    # Import here to break the circular import: loop → runner → agent → loop.
-    # Use the internal _run_agent_turns, never the public run_agent: run_agent
-    # re-checks agent.loop_config and would delegate straight back into this
-    # function on every call, recursing indefinitely for a looped agent.
-    from .runner import _run_agent_turns
-
-    cfg = agent.loop_config
-    if cfg is None:
-        return await _run_agent_turns(
+    if agent.loop_config is None:
+        return await engine.run_agent_turns(
             agent, messages, tool_defs=tool_defs, queue=queue, agent_id=agent_id
         )
+    refinement = _Refinement(agent, agent.loop_config, queue, agent_id or agent.name, tool_defs)
+    return await refinement.run(messages)
 
-    aid = agent_id or agent.name
-    state = LoopState(iteration=0)
-    current_messages = list(messages)
-    fetched_tool_defs = tool_defs
-    original_query = _extract_query(messages)
-    tag = cfg.task_tag or agent.procedural_task_tag or agent.name
-    last_feedback: VerifierFeedback | None = None
-    scores: list[float] = []
-    plateau_count = 0
 
-    if cfg.procedural_memory is not None:
-        playbook_entries = await cfg.procedural_memory.load(tag)
-        playbook_block = cfg.procedural_memory.render(playbook_entries)
-        if playbook_block:
-            current_messages = [{"role": "system", "content": playbook_block}, *current_messages]
+class _Refinement:
+    """One refinement loop: run, grade, decide whether to go again."""
 
-    async def _curate_if_configured() -> None:
-        if cfg.procedural_memory is not None and last_feedback is not None:
-            count = await cfg.procedural_memory.curate(tag, last_feedback, state.results)
-            log.info(
-                "playbook updated",
-                event="playbook_updated",
-                agent_id=aid,
-                task_tag=tag,
-                entry_count=count,
-            )
-            if queue:
-                await queue.put(
-                    StreamEvent(
-                        EventType.PLAYBOOK_UPDATED,
-                        {"task_tag": tag, "entry_count": count},
-                        aid,
-                    )
-                )
-
-    async def _extract_skill_if_configured(
-        converged_result: AgentResult, converged_feedback: VerifierFeedback | None
+    def __init__(
+        self,
+        agent: Agent,
+        config: LoopConfig,
+        queue: asyncio.Queue[StreamEvent | None] | None,
+        agent_id: str,
+        tool_defs: list[ToolDef] | None,
     ) -> None:
-        if not cfg.auto_extract_skill:
-            return
-        quality = (
-            converged_feedback.score
-            if converged_feedback is not None
-            else converged_result.confidence
-        )
-        if quality is None or quality < cfg.skill_confidence_threshold:
-            return
+        self.agent = agent
+        self.config = config
+        self.queue = queue
+        self.agent_id = agent_id
+        self.tool_defs = tool_defs
+        self.tag = config.task_tag or agent.procedural_task_tag or agent.name
+        self.query = ""
+        self.state = LoopState(iteration=0)
+        self.scores: list[float] = []
+        self.plateau_count = 0
+        self.last_feedback: VerifierFeedback | None = None
 
-        skill_name = _distilled_skill_name(tag, original_query)
-        skill_description = _distilled_skill_description(original_query)
-        distilled = _make_distilled_skill(agent, skill_name, skill_description)
-        SkillRegistry.register(distilled)
-        log.info(
-            "skill extracted",
-            event="skill_extracted",
-            agent_id=aid,
-            skill_name=skill_name,
-            score=quality,
-        )
-        if queue:
-            await queue.put(
-                StreamEvent(
-                    EventType.SKILL_EXTRACTED,
-                    {"skill_name": skill_name, "score": quality},
-                    aid,
-                )
-            )
+    async def run(self, messages: list[dict[str, Any]]) -> AgentResult:
+        """Iterate until converged, plateaued or out of iterations."""
+        self.query = _extract_query(messages)
+        history = await self._with_playbook(messages)
+        for iteration in range(self.config.max_iterations):
+            result = await self._iterate(iteration, history)
+            feedback = await self._grade(iteration, result)
+            await self._record(result, feedback)
 
-    for i in range(cfg.max_iterations):
-        state.iteration = i
+            if self._converged(result, feedback):
+                await self._finish_converged(iteration, result, feedback)
+                return result
+            if self._plateaued():
+                return await self._stop_early(iteration)
+
+            history = [
+                *history,
+                {"role": "assistant", "content": result.text},
+                {
+                    "role": "user",
+                    "content": _build_refine_message(self.config.refine_prompt, feedback),
+                },
+            ]
+
+        await self._curate()
+        return self.state.results[-1]
+
+    async def _emit(self, event: EventType, data: dict[str, Any]) -> None:
+        if self.queue:
+            await self.queue.put(StreamEvent(event, data, self.agent_id))
+
+    async def _with_playbook(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        memory = self.config.procedural_memory
+        if memory is None:
+            return list(messages)
+        block = memory.render(await memory.load(self.tag))
+        if not block:
+            return list(messages)
+        return [{"role": "system", "content": block}, *messages]
+
+    async def _iterate(self, iteration: int, history: list[dict[str, Any]]) -> AgentResult:
+        self.state.iteration = iteration
         log.info(
             "loop iteration",
             event="loop_iteration",
-            agent_id=aid,
-            iteration=i + 1,
-            max_iterations=cfg.max_iterations,
+            agent_id=self.agent_id,
+            iteration=iteration + 1,
+            max_iterations=self.config.max_iterations,
         )
+        await self._emit(EventType.LOOP_ITERATION, {"iteration": iteration, "converged": False})
 
-        if queue:
-            await queue.put(
-                StreamEvent(
-                    EventType.LOOP_ITERATION,
-                    {"iteration": i, "converged": False},
-                    aid,
-                )
-            )
-
-        if cfg.branches > 1:
-            result = await _run_branches(
-                agent, current_messages, fetched_tool_defs, queue, aid, cfg, original_query
-            )
+        if self.config.branches > 1:
+            result = await self._branch(history)
         else:
-            result = await _run_agent_turns(
-                agent,
-                current_messages,
-                tool_defs=fetched_tool_defs,
-                queue=queue,
-                agent_id=aid,
-                record_episode=False,
-            )
-        result.loop_iterations = i + 1
-        state.results.append(result)
+            result = await self._run_once(history)
+        result.loop_iterations = iteration + 1
+        self.state.results.append(result)
 
-        if cfg.stop_condition and cfg.stop_condition(result):
-            await _curate_if_configured()
+        if self.config.stop_condition and self.config.stop_condition(result):
+            await self._curate()
             raise LoopConvergedError(
-                f"Agent {aid!r} loop stopped at iteration {i} by stop_condition",
+                f"Agent {self.agent_id!r} loop stopped at iteration {iteration} "
+                "by stop_condition",
                 result=result,
             )
+        return result
 
-        feedback: VerifierFeedback | None = None
-        if cfg.verifier is not None:
-            feedback = await cfg.verifier.evaluate(
-                original_query, result, default_model=agent.model
-            )
-            last_feedback = feedback
-            scores.append(feedback.score)
-            log.info(
-                "verifier scored",
-                event="verifier_scored",
-                agent_id=aid,
-                iteration=i + 1,
-                score=feedback.score,
-                n_issues=len(feedback.issues),
-                converged=feedback.converged,
-            )
-            if queue:
-                await queue.put(
-                    StreamEvent(
-                        EventType.VERIFIER_SCORED,
-                        {"iteration": i, "score": feedback.score, "issues": feedback.issues},
-                        aid,
-                    )
-                )
-
-        episodic = cfg.episodic_memory or agent.episodic_memory
-        if episodic is not None:
-            from .runner import record_agent_episode
-
-            ep_score = feedback.score if feedback is not None else result.confidence
-            if ep_score is None:
-                ep_outcome: str | None = None
-            elif feedback is not None:
-                ep_outcome = "success" if feedback.converged else "partial"
-            else:
-                ep_outcome = "success" if ep_score >= 0.7 else "partial"
-            await record_agent_episode(
-                episodic, result, original_query, queue, outcome=ep_outcome, score=ep_score
-            )
-
-        converged = (cfg.convergence_fn and cfg.convergence_fn(result)) or (
-            feedback is not None and feedback.converged
+    async def _run_once(self, history: list[dict[str, Any]]) -> AgentResult:
+        return await engine.run_agent_turns(
+            self.agent,
+            history,
+            tool_defs=self.tool_defs,
+            queue=self.queue,
+            agent_id=self.agent_id,
+            record_episode=False,
         )
-        if converged:
-            log.info("loop converged", event="loop_iteration", agent_id=aid, iteration=i + 1)
-            if queue:
-                await queue.put(
-                    StreamEvent(
-                        EventType.LOOP_ITERATION,
-                        {"iteration": i, "converged": True},
-                        aid,
-                    )
-                )
-            await _curate_if_configured()
-            await _extract_skill_if_configured(result, feedback)
-            return result
 
-        if cfg.adaptive and len(scores) >= 2:
-            delta = scores[-1] - scores[-2]
-            plateau_count = 0 if delta >= cfg.min_improvement else plateau_count + 1
-            if plateau_count >= cfg.plateau_patience:
-                best_result = max(zip(scores, state.results, strict=False), key=lambda p: p[0])[1]
-                log.info(
-                    "loop early stop (plateau)",
-                    event="loop_iteration",
-                    agent_id=aid,
-                    iteration=i + 1,
-                    plateau_count=plateau_count,
-                )
-                if queue:
-                    await queue.put(
-                        StreamEvent(
-                            EventType.LOOP_ITERATION,
-                            {"iteration": i, "converged": False, "early_stop": "plateau"},
-                            aid,
-                        )
-                    )
-                await _curate_if_configured()
-                return best_result
-
-        refine_message = _build_refine_message(cfg.refine_prompt, feedback)
-        current_messages = [
-            *current_messages,
-            {"role": "assistant", "content": result.text},
-            {"role": "user", "content": refine_message},
-        ]
-
-    await _curate_if_configured()
-    return state.results[-1]
-
-
-async def _run_branches(
-    agent: Agent,
-    messages: list[dict[str, Any]],
-    tool_defs: list[ToolDef] | None,
-    queue: asyncio.Queue[StreamEvent | None] | None,
-    aid: str,
-    cfg: LoopConfig,
-    original_query: str,
-) -> AgentResult:
-    """
-    Run cfg.branches parallel candidate continuations for one iteration and
-    pick the best (via verifier score) or merge them (via APEXSynthesizer
-    when no verifier is configured).
-    """
-    from .runner import _run_agent_turns
-
-    branch_results = await asyncio.gather(
-        *[
-            _run_agent_turns(
-                agent,
-                messages,
-                tool_defs=tool_defs,
-                queue=queue,
-                agent_id=aid,
-                record_episode=False,
-            )
-            for _ in range(cfg.branches)
-        ]
-    )
-
-    total_in = sum(r.input_tokens for r in branch_results)
-    total_out = sum(r.output_tokens for r in branch_results)
-
-    if cfg.verifier is not None:
-        feedbacks = await asyncio.gather(
-            *[
-                cfg.verifier.evaluate(original_query, r, default_model=agent.model)
-                for r in branch_results
-            ]
+    async def _grade(self, iteration: int, result: AgentResult) -> VerifierFeedback | None:
+        if self.config.verifier is None:
+            return None
+        feedback = await self.config.verifier.evaluate(
+            self.query, result, default_model=self.agent.model
         )
-        winning_index = max(range(len(feedbacks)), key=lambda idx: feedbacks[idx].score)
-        winner = branch_results[winning_index]
-        winner.input_tokens = total_in
-        winner.output_tokens = total_out
+        self.last_feedback = feedback
+        self.scores.append(feedback.score)
         log.info(
-            "branch selected",
-            event="branch_selected",
-            agent_id=aid,
-            branch_count=cfg.branches,
-            winning_index=winning_index,
-            winning_score=feedbacks[winning_index].score,
+            "verifier scored",
+            event="verifier_scored",
+            agent_id=self.agent_id,
+            iteration=iteration + 1,
+            score=feedback.score,
+            n_issues=len(feedback.issues),
+            converged=feedback.converged,
         )
-        if queue:
-            await queue.put(
-                StreamEvent(
-                    EventType.BRANCH_SELECTED,
-                    {
-                        "branch_count": cfg.branches,
-                        "winning_index": winning_index,
-                        "winning_score": feedbacks[winning_index].score,
-                    },
-                    aid,
-                )
-            )
-        return winner
+        data = {"iteration": iteration, "score": feedback.score, "issues": feedback.issues}
+        await self._emit(EventType.VERIFIER_SCORED, data)
+        return feedback
 
-    from .apex import APEXSynthesizer
-
-    synthesizer = APEXSynthesizer(agent.model)
-    merged = await synthesizer.synthesize(original_query, branch_results, queue=queue)
-    merged.agent_id = aid
-    merged.input_tokens = total_in
-    merged.output_tokens = total_out
-    if queue:
-        await queue.put(
-            StreamEvent(
-                EventType.BRANCH_SELECTED,
-                {
-                    "branch_count": cfg.branches,
-                    "winning_index": None,
-                    "winning_score": merged.confidence,
-                },
-                aid,
-            )
+    async def _record(self, result: AgentResult, feedback: VerifierFeedback | None) -> None:
+        episodic = self.config.episodic_memory or self.agent.episodic_memory
+        if episodic is None:
+            return
+        score = feedback.score if feedback is not None else result.confidence
+        outcome = None
+        if feedback is not None:
+            outcome = "success" if feedback.converged else "partial"
+        await engine.record_agent_episode(
+            episodic, result, self.query, self.queue, outcome=outcome, score=score
         )
-    return merged
+
+    def _converged(self, result: AgentResult, feedback: VerifierFeedback | None) -> bool:
+        if self.config.convergence_fn and self.config.convergence_fn(result):
+            return True
+        return feedback is not None and feedback.converged
+
+    async def _finish_converged(
+        self, iteration: int, result: AgentResult, feedback: VerifierFeedback | None
+    ) -> None:
+        log.info(
+            "loop converged",
+            event="loop_iteration",
+            agent_id=self.agent_id,
+            iteration=iteration + 1,
+        )
+        await self._emit(EventType.LOOP_ITERATION, {"iteration": iteration, "converged": True})
+        await self._curate()
+        await self._extract_skill(result, feedback)
+
+    def _plateaued(self) -> bool:
+        if not self.config.adaptive or len(self.scores) < 2:
+            return False
+        improved = self.scores[-1] - self.scores[-2] >= self.config.min_improvement
+        self.plateau_count = 0 if improved else self.plateau_count + 1
+        return self.plateau_count >= self.config.plateau_patience
+
+    async def _stop_early(self, iteration: int) -> AgentResult:
+        """Return the best-scoring result once improvement has stalled."""
+        scored = zip(self.scores, self.state.results, strict=False)
+        best = max(scored, key=lambda pair: pair[0])[1]
+        log.info(
+            "loop early stop (plateau)",
+            event="loop_iteration",
+            agent_id=self.agent_id,
+            iteration=iteration + 1,
+            plateau_count=self.plateau_count,
+        )
+        data = {"iteration": iteration, "converged": False, "early_stop": "plateau"}
+        await self._emit(EventType.LOOP_ITERATION, data)
+        await self._curate()
+        return best
+
+    async def _curate(self) -> None:
+        memory = self.config.procedural_memory
+        if memory is None or self.last_feedback is None:
+            return
+        count = await memory.curate(self.tag, self.last_feedback, self.state.results)
+        log.info(
+            "playbook updated",
+            event="playbook_updated",
+            agent_id=self.agent_id,
+            task_tag=self.tag,
+            entry_count=count,
+        )
+        await self._emit(EventType.PLAYBOOK_UPDATED, {"task_tag": self.tag, "entry_count": count})
+
+    async def _extract_skill(self, result: AgentResult, feedback: VerifierFeedback | None) -> None:
+        if not self.config.auto_extract_skill:
+            return
+        quality = feedback.score if feedback is not None else result.confidence
+        if quality is None or quality < self.config.skill_confidence_threshold:
+            return
+        name = _distilled_skill_name(self.tag, self.query)
+        description = _distilled_skill_description(self.query)
+        SkillRegistry.register(_make_distilled_skill(self.agent, name, description))
+        log.info(
+            "skill extracted",
+            event="skill_extracted",
+            agent_id=self.agent_id,
+            skill_name=name,
+            score=quality,
+        )
+        await self._emit(EventType.SKILL_EXTRACTED, {"skill_name": name, "score": quality})
+
+    async def _branch(self, history: list[dict[str, Any]]) -> AgentResult:
+        """
+        Run ``branches`` parallel candidates and pick the best by verifier score,
+        or merge them with APEX when no verifier is configured.
+        """
+        candidates = await asyncio.gather(
+            *[self._run_once(history) for _ in range(self.config.branches)]
+        )
+        total_in = sum(r.input_tokens for r in candidates)
+        total_out = sum(r.output_tokens for r in candidates)
+        index: int | None = None
+        score: float | None
+
+        if self.config.verifier is not None:
+            chosen, index, score = await self._best_of(candidates)
+            log.info(
+                "branch selected",
+                event="branch_selected",
+                agent_id=self.agent_id,
+                branch_count=self.config.branches,
+                winning_index=index,
+                winning_score=score,
+            )
+        else:
+            synthesizer = APEXSynthesizer(self.agent.model)
+            chosen = await synthesizer.synthesize(self.query, candidates, queue=self.queue)
+            chosen.agent_id = self.agent_id
+            score = chosen.confidence
+
+        chosen.input_tokens = total_in
+        chosen.output_tokens = total_out
+        data = {
+            "branch_count": self.config.branches,
+            "winning_index": index,
+            "winning_score": score,
+        }
+        await self._emit(EventType.BRANCH_SELECTED, data)
+        return chosen
+
+    async def _best_of(self, candidates: list[AgentResult]) -> tuple[AgentResult, int, float]:
+        verifier = self.config.verifier or Verifier()
+        graded = await asyncio.gather(
+            *[verifier.evaluate(self.query, r, default_model=self.agent.model) for r in candidates]
+        )
+        index = max(range(len(graded)), key=lambda i: graded[i].score)
+        return candidates[index], index, graded[index].score
 
 
 def _distilled_skill_name(tag: str, original_query: str) -> str:
     """Deterministic skill name: sanitized task_tag/agent name + a short query hash."""
-    digest = hashlib.sha1(original_query.encode("utf-8")).hexdigest()[:8]
+    # A name, not a security boundary; SHA-1 keeps existing skill names stable.
+    digest = hashlib.sha1(original_query.encode("utf-8"), usedforsecurity=False).hexdigest()[:8]
     safe_tag = re.sub(r"[^a-zA-Z0-9_]+", "_", tag).strip("_") or "agent"
     return f"{safe_tag}_{digest}"
 
@@ -434,12 +400,9 @@ def _make_distilled_skill(agent: Agent, name: str, description: str) -> Function
     tools, mcps, skills) against a new task, rather than memoizing one frozen
     answer -- so the distilled skill generalizes to similar future tasks.
     """
-    from .agent import Agent as AgentClass
 
     async def _replay(task: str) -> str:
-        from .runner import run_agent
-
-        replay_agent = AgentClass(
+        replay_agent = Agent(
             name=agent.name,
             model=agent.model,
             system_prompt=agent.system_prompt,
@@ -451,7 +414,7 @@ def _make_distilled_skill(agent: Agent, name: str, description: str) -> Function
             extra_params=agent.extra_params,
             skills=agent.skills,
         )
-        result = await run_agent(replay_agent, [{"role": "user", "content": task}])
+        result = await engine.run_agent_turns(replay_agent, [{"role": "user", "content": task}])
         return result.text
 
     return FunctionSkill(
@@ -508,9 +471,7 @@ async def search_loop(
     Convenience wrapper: run an agent in a loop until its confidence score
     meets *confidence_threshold* or *max_iterations* is exhausted.
     """
-    from .agent import Agent as AgentClass
-
-    loop_agent = AgentClass(
+    loop_agent = Agent(
         name=agent.name,
         model=agent.model,
         system_prompt=agent.system_prompt,

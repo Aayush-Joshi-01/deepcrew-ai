@@ -55,6 +55,7 @@ class _TextTap(asyncio.Queue[StreamEvent | None]):
         self._turn = turn
 
     def put_nowait(self, item: StreamEvent | None) -> None:
+        """Keep any text in ``event``, then forward it."""
         if item is not None:
             if item.event is EventType.TEXT_DELTA:
                 self._turn.partial.append(item.data["chunk"])
@@ -63,6 +64,7 @@ class _TextTap(asyncio.Queue[StreamEvent | None]):
         self._target.put_nowait(item)
 
     async def put(self, item: StreamEvent | None) -> None:
+        """Keep any text in ``event``, then forward it."""
         self.put_nowait(item)
 
 
@@ -90,11 +92,13 @@ class ChatSession:
         model: str | None = None,
         system_prompt: str | None = None,
     ) -> Conversation:
+        """Start and store an empty conversation."""
         conversation = Conversation(title=title, model=model, system_prompt=system_prompt)
         await self.store.save_conversation(conversation)
         return conversation
 
     async def get(self, conversation_id: str) -> Conversation:
+        """The conversation, or ConversationNotFoundError."""
         conversation = await self.store.get_conversation(conversation_id)
         if conversation is None:
             raise ConversationNotFoundError(f"No conversation {conversation_id!r}")
@@ -103,9 +107,11 @@ class ChatSession:
     async def list_conversations(
         self, query: str | None = None, limit: int = 50, offset: int = 0
     ) -> list[Conversation]:
+        """Conversations, most recently updated first."""
         return await self.store.list_conversations(query, limit, offset)
 
     async def rename(self, conversation_id: str, title: str) -> Conversation:
+        """Change a conversation's title."""
         conversation = await self.get(conversation_id)
         conversation.title = title
         await self._touch(conversation)
@@ -119,6 +125,7 @@ class ChatSession:
         return conversation
 
     async def delete(self, conversation_id: str) -> None:
+        """Remove a conversation and its messages."""
         await self.store.delete_conversation(conversation_id)
         self._locks.pop(conversation_id, None)
 
@@ -289,7 +296,7 @@ class ChatSession:
                     "follow_ups": result.follow_ups,
                 }
                 await queue.put(StreamEvent(EventType.DONE, data, result.agent_id))
-        except Exception as exc:
+        except Exception as exc:  # pylint: disable=broad-exception-caught  # reported to the caller
             log.exception("chat turn failed", event="error", conversation_id=conversation_id)
             await queue.put(make_error_event(self.agent.name, str(exc)))
         finally:

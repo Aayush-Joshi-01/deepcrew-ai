@@ -31,12 +31,12 @@ Run the full check suite exactly as CI does:
 
 ```bash
 ruff check .
-ruff format --check .
+black --check .
 mypy src/
 pytest
 ```
 
-`ruff format .` (without `--check`) will fix formatting for you.
+`black .` (without `--check`) will fix formatting for you.
 
 ## Pull request workflow
 
@@ -45,7 +45,7 @@ your fork against `main`.
 
 1. Fork, then branch off `main`: `git checkout -b fix/short-description`
 2. Make your change, with tests.
-3. Ensure `ruff check .`, `ruff format --check .`, `mypy src/`, and `pytest` all pass.
+3. Ensure `ruff check .`, `black --check .`, `mypy src/`, and `pytest` all pass.
 4. Push to your fork and open a PR against `main`.
 5. Fill in the PR template — especially *what* changed and *why*.
 

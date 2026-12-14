@@ -18,9 +18,6 @@ Runs the tests with coverage, then Ruff, Bandit and Pylint (the engines Codacy u
 sends everything to SonarQube, and appends the totals to `sonar/reports/history.jsonl`.
 Dashboard: <http://localhost:9000/dashboard?id=deepcrew-ai>
 
-A *Global Analysis Token* can scan and read the totals, but cannot list individual issues
-through the API; use a *User Token* for that.
-
 `python sonar/scan.py --summary` prints the current numbers without scanning.
 
 The server uses SonarQube's embedded database, which is fine for local tracking but does not
@@ -29,6 +26,8 @@ adding `-v` deletes it.
 
 ## Rules when writing code
 
+- Black formats; Ruff and Pylint (`pylint src/deepcrew`) stay clean. A disable comment names
+  one rule, sits next to the code it excuses and says why.
 - Cognitive complexity of 15 or less per function; split longer ones.
 - At most 7 parameters before reaching for a config dataclass (keyword-only options excepted).
 - No bare or silently swallowed exceptions; raise `DeepCrewError` subclasses.

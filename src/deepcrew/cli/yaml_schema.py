@@ -1,9 +1,13 @@
+"""The shape of a workflow YAML file."""
+
 from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
 
 class AgentYAML(BaseModel):
+    """One agent."""
+
     name: str
     model: str
     system_prompt: str = ""
@@ -14,6 +18,8 @@ class AgentYAML(BaseModel):
 
 
 class WorkflowStepYAML(BaseModel):
+    """One node of the workflow."""
+
     step: str
     agent: str
     task: str = "{input}"
@@ -21,6 +27,8 @@ class WorkflowStepYAML(BaseModel):
 
 
 class WorkflowYAML(BaseModel):
+    """The whole file."""
+
     agents: list[AgentYAML]
     workflow: list[WorkflowStepYAML]
     input: str | None = None

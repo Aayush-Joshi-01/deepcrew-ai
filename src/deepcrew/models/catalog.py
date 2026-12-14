@@ -54,9 +54,11 @@ class ModelInfo:
     source: str = "unknown"
 
     def supports(self, capability: str) -> bool:
+        """Whether the model accepts this request parameter."""
         return capability in self.capabilities
 
     def to_dict(self) -> dict[str, Any]:
+        """As a JSON-friendly dict."""
         data = dataclasses.asdict(self)
         data["capabilities"] = sorted(self.capabilities)
         data["supported_params"] = list(self.supported_params)
@@ -184,7 +186,7 @@ def count_tokens(
         return int(
             litellm.token_counter(model=model, messages=messages or [], tools=cast(Any, tools))
         )
-    except Exception:
+    except Exception:  # pylint: disable=broad-exception-caught  # LiteLLM raises anything
         raw = text if text is not None else json.dumps([messages, tools], default=str)
         return len(raw) // 4
 
@@ -213,25 +215,25 @@ def estimate_cost(
             model=model, prompt_tokens=input_tokens, completion_tokens=output_tokens, **extra
         )
         return float(prompt_cost + completion_cost)
-    except Exception:
+    except Exception:  # pylint: disable=broad-exception-caught  # LiteLLM raises anything
         return None
 
 
 def _provider_of(model: str) -> str | None:
     try:
         return str(litellm.get_llm_provider(model)[1])
-    except Exception:
+    except Exception:  # pylint: disable=broad-exception-caught  # LiteLLM raises anything
         return model.split("/", 1)[0] if "/" in model else None
 
 
 def _lookup(model: str) -> ModelInfo:
     try:
         raw: dict[str, Any] = dict(litellm.get_model_info(model))
-    except Exception:
+    except Exception:  # pylint: disable=broad-exception-caught  # LiteLLM raises anything
         return ModelInfo(id=model, provider=_provider_of(model))
     try:
         params = litellm.get_supported_openai_params(model=model) or []
-    except Exception:
+    except Exception:  # pylint: disable=broad-exception-caught  # LiteLLM raises anything
         params = []
     return ModelInfo(
         id=model,
@@ -249,9 +251,14 @@ def _lookup(model: str) -> ModelInfo:
 
 def _live_model_ids(provider: str, api_key: str | None, api_base: str | None) -> list[str]:
     """Ask the provider's models API; [] if it has none or the call fails."""
+    # pylint: disable=import-outside-toplevel  # optional or private
     try:
-        from litellm.types.utils import LlmProviders
-        from litellm.utils import ProviderConfigManager
+        from litellm.types.utils import (
+            LlmProviders,
+        )
+        from litellm.utils import (
+            ProviderConfigManager,
+        )
 
         # Without a models API LiteLLM silently returns its static list, which
         # must not be reported as coming from the provider.
@@ -268,6 +275,6 @@ def _live_model_ids(provider: str, api_key: str | None, api_base: str | None) ->
                 api_base=api_base,
             )
         )
-    except Exception as exc:
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # LiteLLM raises anything
         log.warning("provider model listing failed", provider=provider, error=type(exc).__name__)
         return []

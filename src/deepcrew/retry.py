@@ -1,3 +1,5 @@
+"""Retrying a model call and falling back to other models."""
+
 from __future__ import annotations
 
 import asyncio
@@ -73,9 +75,7 @@ async def with_retry_and_fallback(
         for attempt in range(max_attempts):
             if attempt > 0:
                 # attempt > 0 implies max_attempts > 1, which requires a retry policy
-                assert policy is not None
-                retry_on = policy.retry_on if policy else (Exception,)
-                if not isinstance(last_exc, tuple(retry_on)):
+                if policy is None or not isinstance(last_exc, tuple(policy.retry_on)):
                     break
                 delay = policy.backoff_seconds * (2 ** (attempt - 1) if policy.exponential else 1)
                 log.warning(
@@ -98,12 +98,15 @@ async def with_retry_and_fallback(
 
             try:
                 return await coro_factory(model)
-            except Exception as exc:
+            except (
+                Exception  # pylint: disable=broad-exception-caught  # retry_on filters below
+            ) as exc:  # pylint: disable=broad-exception-caught  # retry_on filters below
                 last_exc = exc
                 retry_on = policy.retry_on if policy else (Exception,)
                 if not isinstance(exc, tuple(retry_on)):
                     raise
                 continue
 
-    assert last_exc is not None
+    if last_exc is None:
+        raise ValueError("No model was tried; check the agent's fallback chain")
     raise last_exc

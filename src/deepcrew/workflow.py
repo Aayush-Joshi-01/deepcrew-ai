@@ -1,3 +1,5 @@
+"""Explicit DAGs of agents."""
+
 from __future__ import annotations
 
 import asyncio
@@ -110,7 +112,7 @@ class WorkflowBuilder:
     async def run(
         self,
         initial_input: str,
-        context: dict[str, Any] | None = None,
+        context: dict[str, Any] | None = None,  # pylint: disable=unused-argument  # reserved
     ) -> WorkflowResult:
         """Execute the workflow and return the complete result."""
         self._validate()
@@ -144,7 +146,7 @@ class WorkflowBuilder:
     def stream(
         self,
         initial_input: str,
-        context: dict[str, Any] | None = None,
+        context: dict[str, Any] | None = None,  # pylint: disable=unused-argument  # reserved
         *,
         policy: StreamPolicy | None = None,
     ) -> AsyncGenerator[StreamEvent, None]:
@@ -156,7 +158,7 @@ class WorkflowBuilder:
         """
         self._validate()
         queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
-        task = asyncio.create_task(self._run_streaming(initial_input, context or {}, queue))
+        task = asyncio.create_task(self._run_streaming(initial_input, queue))
         stream = queue_to_stream(queue, task)
         if policy is not None:
             stream = filter_stream(stream, policy)
@@ -165,56 +167,62 @@ class WorkflowBuilder:
     async def _run_streaming(
         self,
         initial_input: str,
-        context: dict[str, Any],
         queue: asyncio.Queue[StreamEvent | None],
     ) -> None:
         try:
             levels = _topological_levels(self._nodes, self._deps)
             outputs: dict[str, AgentResult] = {}
-
-            for level_idx, level in enumerate(levels):
-                log.debug("level start", event="step_start", level=level_idx + 1, nodes=list(level))
-                level_start = time.perf_counter()
-                for name in level:
-                    log.info("step start", event="step_start", node=name)
-                    await queue.put(StreamEvent(EventType.STEP_START, {"node": name}, name))
-
-                tasks = [
-                    _run_node(
-                        self._nodes[name],
-                        initial_input,
-                        outputs,
-                        queue=queue,
-                        observability=self._observability,
-                    )
-                    for name in level
-                ]
-                results = await asyncio.gather(*tasks, return_exceptions=True)
-
-                for name, result in zip(level, results, strict=False):
-                    if isinstance(result, BaseException):
-                        await queue.put(make_error_event(name, str(result)))
-                        await queue.put(None)
-                        return
-                    outputs[name] = result
-                    log.info("step done", event="step_done", node=name)
-                    await queue.put(StreamEvent(EventType.STEP_DONE, {"node": name}, name))
-                log.debug(
-                    "level done",
-                    event="step_done",
-                    level=level_idx + 1,
-                    duration_ms=elapsed_ms(level_start),
-                )
+            for number, level in enumerate(levels, start=1):
+                if not await self._stream_level(number, level, initial_input, outputs, queue):
+                    return
 
             sink = _find_sink(self._nodes, self._deps)
             final_text = outputs[sink].text if sink and sink in outputs else ""
             log.info("workflow done", event="done", n_nodes=len(outputs))
             await queue.put(StreamEvent(EventType.DONE, {"final_text": final_text}, "workflow"))
-        except Exception as exc:
+        except Exception as exc:  # pylint: disable=broad-exception-caught  # becomes an event
             log.exception("workflow failed", event="error")
             await queue.put(make_error_event("workflow", str(exc)))
         finally:
             await queue.put(None)
+
+    async def _stream_level(
+        self,
+        number: int,
+        level: list[str],
+        initial_input: str,
+        outputs: dict[str, AgentResult],
+        queue: asyncio.Queue[StreamEvent | None],
+    ) -> bool:
+        """Run one level's nodes in parallel. False if one of them failed."""
+        log.debug("level start", event="step_start", level=number, nodes=list(level))
+        started = time.perf_counter()
+        for name in level:
+            log.info("step start", event="step_start", node=name)
+            await queue.put(StreamEvent(EventType.STEP_START, {"node": name}, name))
+
+        results = await asyncio.gather(
+            *[
+                _run_node(
+                    self._nodes[name],
+                    initial_input,
+                    outputs,
+                    queue=queue,
+                    observability=self._observability,
+                )
+                for name in level
+            ],
+            return_exceptions=True,
+        )
+        for name, result in zip(level, results, strict=False):
+            if isinstance(result, BaseException):
+                await queue.put(make_error_event(name, str(result)))
+                return False
+            outputs[name] = result
+            log.info("step done", event="step_done", node=name)
+            await queue.put(StreamEvent(EventType.STEP_DONE, {"node": name}, name))
+        log.debug("level done", event="step_done", level=number, duration_ms=elapsed_ms(started))
+        return True
 
     def _validate(self) -> None:
         if not self._nodes:

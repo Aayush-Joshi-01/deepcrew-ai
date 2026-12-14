@@ -1,3 +1,5 @@
+"""Several MCP servers presented as one set of tools."""
+
 from __future__ import annotations
 
 import asyncio
@@ -62,11 +64,12 @@ class MCPManager:
             if isinstance(r, list):
                 for td in r:
                     if td.name not in self._routing:
-                        self._routing[td.name] = td._mcp_client  # type: ignore[assignment]
+                        self._routing[td.name] = td.mcp_client  # type: ignore[assignment]
                     all_tools.append(td)
         return all_tools
 
     async def call_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any] | str:
+        """Call a tool on whichever server provides it."""
         client = self._routing.get(name)
         if not client:
             log.error("no MCP server owns tool %r", name)

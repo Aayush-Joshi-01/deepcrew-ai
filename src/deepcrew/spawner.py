@@ -1,11 +1,14 @@
+"""Creating sub-agents while an agent is running."""
+
 from __future__ import annotations
 
 import asyncio
 import json
 from dataclasses import dataclass, field
 
-import litellm
-
+from . import runner
+from .agent import Agent
+from .llm_call import ask_once
 from .logging_config import get_logger
 from .types import AgentResult, EventType, StreamEvent, ToolDef
 from .verifier import Verifier
@@ -57,20 +60,15 @@ class ToolAllocator:
         )
 
         try:
-            resp = await litellm.acompletion(
-                model=self._model,
-                messages=[{"role": "user", "content": prompt}],
-                stream=False,
-                response_format={"type": "json_object"},
-            )
-            raw = resp.choices[0].message.content or "[]"
+            answer = await ask_once(self._model, prompt, response_format={"type": "json_object"})
+            raw = answer or "[]"
             # The model may return {"tools": [...]} or a bare array
             parsed = json.loads(raw)
             if isinstance(parsed, dict):
                 names = next((v for v in parsed.values() if isinstance(v, list)), [])
             else:
                 names = parsed if isinstance(parsed, list) else []
-        except Exception:
+        except Exception:  # pylint: disable=broad-exception-caught  # allocation is optional
             # Fallback: return all tools up to max_tools
             return all_tools[:max_tools]
 
@@ -79,7 +77,7 @@ class ToolAllocator:
         return selected[:max_tools]
 
 
-async def spawn_agent(
+async def spawn_agent(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     request: SpawnRequest,
     all_tool_defs: list[ToolDef],
     parent_queue: asyncio.Queue[StreamEvent | None] | None = None,
@@ -99,9 +97,6 @@ async def spawn_agent(
     judges the task not worth decomposing. ``max_depth`` is a hard,
     never-exceeded ceiling on nesting depth (not on sibling fan-out).
     """
-    from .agent import Agent
-    from .runner import run_agent
-
     log.info(
         "spawn agent",
         event="spawn_agent",
@@ -124,16 +119,10 @@ async def spawn_agent(
             )
         )
 
-    allocator = ToolAllocator(router_model)
-    allocated = await allocator.allocate(request.task, all_tool_defs)
-
-    # If the request specified explicit tool names, filter to those
-    if request.tools:
-        requested_set = set(request.tools)
-        allocated = [td for td in allocated if td.name in requested_set] or allocated
-
+    allocated = await _tools_for_spawn(request, all_tool_defs, router_model)
+    name = f"spawned_{parent_agent_id}"
     sub_agent = Agent(
-        name=f"spawned_{parent_agent_id}",
+        name=name,
         model=request.model or router_model,
         system_prompt=request.system_prompt
         or "You are a helpful sub-agent. Complete the given task.",
@@ -141,31 +130,39 @@ async def spawn_agent(
     )
 
     next_depth = request.depth + 1
-    if next_depth < max_depth:
-        should_nest = True
-        if complexity_check is not None:
-            should_nest = await complexity_check.assess_complexity(
-                request.task, default_model=router_model
-            )
-        if should_nest:
-            nested_tool = make_spawn_tool(
-                all_tool_defs,
-                parent_queue,
-                router_model,
-                f"spawned_{parent_agent_id}",
-                current_depth=next_depth,
-                max_depth=max_depth,
-                complexity_check=complexity_check,
-            )
-            allocated = [*allocated, nested_tool]
+    if next_depth < max_depth and (
+        complexity_check is None
+        or await complexity_check.assess_complexity(request.task, default_model=router_model)
+    ):
+        nested_tool = make_spawn_tool(
+            all_tool_defs,
+            parent_queue,
+            router_model,
+            name,
+            current_depth=next_depth,
+            max_depth=max_depth,
+            complexity_check=complexity_check,
+        )
+        allocated = [*allocated, nested_tool]
 
-    return await run_agent(
+    return await runner.run_agent(
         sub_agent,
         [{"role": "user", "content": request.task}],
         tool_defs=allocated,
         queue=parent_queue,
-        agent_id=f"spawned_{parent_agent_id}",
+        agent_id=name,
     )
+
+
+async def _tools_for_spawn(
+    request: SpawnRequest, all_tool_defs: list[ToolDef], router_model: str
+) -> list[ToolDef]:
+    """Allocate tools for the task, narrowed to any the request named."""
+    allocated = await ToolAllocator(router_model).allocate(request.task, all_tool_defs)
+    if not request.tools:
+        return allocated
+    requested = set(request.tools)
+    return [td for td in allocated if td.name in requested] or allocated
 
 
 def make_spawn_tool(

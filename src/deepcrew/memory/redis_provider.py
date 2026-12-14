@@ -39,7 +39,7 @@ class RedisMemoryProvider(MemoryProvider):
             return
 
         try:
-            import redis.asyncio as redis_asyncio
+            import redis.asyncio as redis_asyncio  # pylint: disable=import-outside-toplevel  # optional or private dependency
         except ImportError as exc:
             raise DeepCrewMemoryError(
                 "The redis package is not installed. "
@@ -93,6 +93,7 @@ class RedisMemoryProvider(MemoryProvider):
             raise DeepCrewMemoryError(f"Redis UNLINK failed: {exc}") from exc
 
     async def aclose(self) -> None:
+        """Close the Redis connection."""
         try:
             await self._client.aclose()
         except Exception as exc:

@@ -25,6 +25,8 @@ from .types import EventType, StreamEvent
 
 @dataclass
 class LLMCall:
+    """Usage of one model call."""
+
     agent_id: str
     model: str
     input_tokens: int = 0
@@ -37,6 +39,8 @@ class LLMCall:
 
 @dataclass
 class ToolCallRecord:
+    """Outcome of one tool call."""
+
     agent_id: str
     tool: str
     tool_call_id: str
@@ -52,6 +56,7 @@ class RunTelemetry:
     tool_calls: list[ToolCallRecord] = field(default_factory=list)
 
     def observe(self, event: StreamEvent) -> None:
+        """Fold one stream event into the totals."""
         data = event.data
         if event.event is EventType.USAGE:
             names = {f.name for f in dataclasses.fields(LLMCall)} - {"agent_id"}
@@ -85,10 +90,12 @@ class RunTelemetry:
 
     @property
     def input_tokens(self) -> int:
+        """Prompt tokens across all calls."""
         return sum(c.input_tokens for c in self.llm_calls)
 
     @property
     def output_tokens(self) -> int:
+        """Completion tokens across all calls."""
         return sum(c.output_tokens for c in self.llm_calls)
 
     @property
@@ -100,6 +107,7 @@ class RunTelemetry:
         return sum(c for c in costs if c is not None)
 
     def summary(self) -> dict[str, Any]:
+        """The headline numbers for the run."""
         return {
             "llm_calls": len(self.llm_calls),
             "tool_calls": len(self.tool_calls),
@@ -111,6 +119,7 @@ class RunTelemetry:
         }
 
     def to_dict(self) -> dict[str, Any]:
+        """The summary plus every call, JSON-friendly."""
         return {"summary": self.summary(), **dataclasses.asdict(self)}
 
     def _open_call(self, agent_id: str, tool_call_id: str) -> ToolCallRecord | None:

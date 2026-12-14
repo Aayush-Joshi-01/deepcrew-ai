@@ -1,3 +1,5 @@
+"""Optional OpenTelemetry spans."""
+
 from __future__ import annotations
 
 from collections.abc import Generator
@@ -20,6 +22,7 @@ class ObservabilityConfig:
 _providers: dict[tuple[str, str, str], Any] = {}
 
 
+# OpenTelemetry is optional, so it is imported only when tracing is asked for.
 def get_tracer(config: ObservabilityConfig) -> Any:
     """
     Return an OpenTelemetry Tracer. Raises ImportError if SDK not installed.
@@ -27,6 +30,7 @@ def get_tracer(config: ObservabilityConfig) -> Any:
     With no ``otel_endpoint`` the application's own global provider is used.
     With one, a provider is built once per configuration and reused.
     """
+    # pylint: disable=import-outside-toplevel  # optional or private
     try:
         from opentelemetry import trace
         from opentelemetry.sdk.resources import Resource

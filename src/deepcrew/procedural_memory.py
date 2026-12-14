@@ -1,9 +1,12 @@
+"""A playbook of strategies that evolves from graded runs."""
+
 from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Literal
 
+from .llm_call import ask_once
 from .logging_config import get_logger
 
 if TYPE_CHECKING:
@@ -12,6 +15,13 @@ if TYPE_CHECKING:
     from .verifier import VerifierFeedback
 
 log = get_logger("procedural_memory")
+
+
+_REFLECTOR_PROMPT = (
+    "You are a Reflector. Given a graded agent answer, distil at most 3 short, reusable, "
+    "imperative strategies to remember for similar future tasks. Respond ONLY as JSON: "
+    '{"helpful": ["..."], "harmful": ["..."]} where harmful items are mistakes to avoid.'
+)
 
 
 @dataclass
@@ -163,53 +173,26 @@ class ProceduralMemory:
         self, feedback: VerifierFeedback, trajectory: list[AgentResult]
     ) -> list[PlaybookEntry]:
         """One LLM call distilling ``{"helpful": [...], "harmful": [...]}`` strategies."""
+        answer = trajectory[-1].text[:2000] if trajectory else ""
+        prompt = (
+            f"Score: {feedback.score:.2f}\nIssues: {feedback.issues}\n"
+            f"Suggestion: {feedback.suggestion}\nAnswer:\n{answer}"
+        )
         try:
-            import litellm
-
-            answer = trajectory[-1].text[:2000] if trajectory else ""
-            resp = await litellm.acompletion(
-                model=self._reflect_model,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": (
-                            "You are a Reflector. Given a graded agent answer, distil at most "
-                            "3 short, reusable, imperative strategies to remember for similar "
-                            'future tasks. Respond ONLY as JSON: {"helpful": ["..."], '
-                            '"harmful": ["..."]} where harmful items are mistakes to avoid.'
-                        ),
-                    },
-                    {
-                        "role": "user",
-                        "content": (
-                            f"Score: {feedback.score:.2f}\n"
-                            f"Issues: {feedback.issues}\n"
-                            f"Suggestion: {feedback.suggestion}\n"
-                            f"Answer:\n{answer}"
-                        ),
-                    },
-                ],
-                stream=False,
+            raw = await ask_once(
+                self._reflect_model,
+                prompt,
+                system=_REFLECTOR_PROMPT,
                 response_format={"type": "json_object"},
             )
-            data = json.loads(resp.choices[0].message.content or "{}")
-            out: list[PlaybookEntry] = []
-            for item in list(data.get("helpful", []))[:3]:
-                if str(item).strip():
-                    out.append(
-                        PlaybookEntry(
-                            content=str(item).strip(), kind="helpful", last_score=feedback.score
-                        )
-                    )
-            for item in list(data.get("harmful", []))[:3]:
-                if str(item).strip():
-                    out.append(
-                        PlaybookEntry(
-                            content=str(item).strip(), kind="harmful", last_score=feedback.score
-                        )
-                    )
-            return out
-        except Exception:
+            data = json.loads(raw or "{}")
+            return [
+                PlaybookEntry(content=str(item).strip(), kind=kind, last_score=feedback.score)
+                for kind in ("helpful", "harmful")
+                for item in list(data.get(kind, []))[:3]
+                if str(item).strip()
+            ]
+        except Exception:  # pylint: disable=broad-exception-caught  # fall back to heuristic
             log.warning("playbook reflection failed; using heuristic", exc_info=True)
             return []
 

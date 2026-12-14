@@ -1,9 +1,11 @@
+"""Running a snippet of Python."""
+
 from __future__ import annotations
 
 import asyncio
 import os
 import re
-import subprocess
+import subprocess  # nosec B404  # running code is this skill's purpose
 import sys
 from typing import Any
 
@@ -35,7 +37,7 @@ class CodeExecutionSkill(Skill):
     def __init__(self, timeout: float = 10.0) -> None:
         self._timeout = timeout
 
-    async def execute(self, code: str, language: str = "python", **_: Any) -> str:  # type: ignore[override]
+    async def execute(self, code: str, language: str = "python", **_: Any) -> str:  # type: ignore[override]  # pylint: disable=arguments-differ
         if language.lower() != "python":
             raise SkillError(f"CodeExecutionSkill only supports 'python', got {language!r}")
 

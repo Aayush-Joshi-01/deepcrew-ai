@@ -7,7 +7,9 @@ import pytest
 
 from deepcrew.agent import Agent
 from deepcrew.exceptions import ToolError
-from deepcrew.runner import _execute_tool, _tool_def_to_litellm, run_agent
+from deepcrew.runner import run_agent
+from deepcrew.tool_exec import execute_tool as _execute_tool
+from deepcrew.tool_exec import tool_def_to_litellm as _tool_def_to_litellm
 from deepcrew.tools import fn_to_tool_def, tool
 from deepcrew.types import EventType, ToolDef
 

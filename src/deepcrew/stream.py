@@ -1,3 +1,5 @@
+"""Turning a run's event queue into a stream, filtered by policy."""
+
 from __future__ import annotations
 
 import asyncio
@@ -59,6 +61,7 @@ class StreamPolicy:
     exclude: frozenset[EventType] = field(default_factory=frozenset)
 
     def allows(self, event_type: EventType) -> bool:
+        """Whether this policy lets the event through."""
         if self.include is not None and event_type not in self.include:
             return False
         return event_type not in self.exclude
@@ -120,8 +123,10 @@ async def queue_to_stream(
 
 
 def make_error_event(agent_id: str, message: str) -> StreamEvent:
+    """An ERROR event carrying a message."""
     return StreamEvent(EventType.ERROR, {"message": message}, agent_id)
 
 
 def make_done_event(agent_id: str = "") -> StreamEvent:
+    """A DONE event carrying the final text."""
     return StreamEvent(EventType.DONE, {}, agent_id)

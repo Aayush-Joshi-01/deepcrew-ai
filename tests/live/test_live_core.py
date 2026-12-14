@@ -22,6 +22,7 @@ pytestmark = pytest.mark.live(
         "src/deepcrew/apex.py",
         "src/deepcrew/spawner.py",
         "src/deepcrew/loop.py",
+        "src/deepcrew/engine.py",
         "src/deepcrew/runner.py",
     ],
 )

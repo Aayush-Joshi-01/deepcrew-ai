@@ -73,7 +73,7 @@ class PostgresChatStore(ChatStore):
         async with self._setup_lock:
             if self._pool is None:
                 try:
-                    import asyncpg
+                    import asyncpg  # pylint: disable=import-outside-toplevel  # optional or private dependency
                 except ImportError as exc:
                     raise ChatError(
                         "The asyncpg package is not installed. "

@@ -115,7 +115,7 @@ async def _run_agent_to_queue(
     try:
         result = await run_agent(agent, messages, queue=queue)
         await queue.put(StreamEvent(EventType.DONE, {"final_text": result.text}, agent.name))
-    except Exception as exc:
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # becomes an event
         await queue.put(make_error_event(agent.name, str(exc)))
     finally:
         await queue.put(None)

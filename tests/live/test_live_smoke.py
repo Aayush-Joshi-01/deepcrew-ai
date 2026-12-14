@@ -9,6 +9,7 @@ from deepcrew import Agent, run_agent, tool
 pytestmark = pytest.mark.live(
     feature="core_agent",
     watch=[
+        "src/deepcrew/engine.py",
         "src/deepcrew/runner.py",
         "src/deepcrew/agent.py",
         "src/deepcrew/tools.py",

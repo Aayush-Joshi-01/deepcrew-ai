@@ -52,6 +52,8 @@ class ContextConfig:
 
 @dataclass
 class CompactionResult:
+    """The compacted messages and what was done to get them."""
+
     messages: list[Message]
     tokens_before: int
     tokens_after: int
@@ -62,6 +64,7 @@ class CompactionResult:
 
     @property
     def changed(self) -> bool:
+        """Whether any strategy altered the messages."""
         return bool(self.strategies)
 
 
@@ -86,6 +89,7 @@ class ContextManager:
         )
 
     def tool_defs(self) -> list[ToolDef]:
+        """Tools the strategies need the model to have."""
         return [td for strategy in self.strategies for td in strategy.tool_defs()]
 
     def budget(self, model: str) -> int | None:
@@ -114,7 +118,7 @@ class ContextManager:
         if budget is None or used <= budget * self.config.trigger_ratio:
             return CompactionResult(messages, used, used)
         target = int(budget * self.config.target_ratio)
-        return await self._run(messages, model, tools, queue, agent_id, target)
+        return await self._run(messages, model, tools, queue, agent_id=agent_id, target=target)
 
     async def compact(
         self,
@@ -132,7 +136,9 @@ class ContextManager:
         ``allow_drop=True`` also permits discarding history, for when a provider
         has already rejected the request as too long.
         """
-        return await self._run(messages, model, tools, queue, agent_id, 0, allow_drop=allow_drop)
+        return await self._run(
+            messages, model, tools, queue, agent_id=agent_id, target=0, allow_drop=allow_drop
+        )
 
     async def _run(
         self,
@@ -140,9 +146,9 @@ class ContextManager:
         model: str,
         tools: list[dict[str, Any]] | None,
         queue: asyncio.Queue[StreamEvent | None] | None,
+        *,
         agent_id: str,
         target: int,
-        *,
         allow_drop: bool = True,
     ) -> CompactionResult:
         before = count_tokens(model, messages, tools=tools)
@@ -183,7 +189,7 @@ class ContextManager:
     ) -> StrategyResult | None:
         try:
             return await strategy.apply(messages, self.config.keep_recent, model)
-        except Exception as exc:
+        except Exception as exc:  # pylint: disable=broad-exception-caught  # a strategy may fail
             # A failed summary call must not fail the run; the next strategy
             # (ultimately dropping history) still applies.
             log.warning(

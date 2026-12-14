@@ -1,6 +1,10 @@
+"""Summarizing text with a model."""
+
 from __future__ import annotations
 
 from typing import Any
+
+import litellm
 
 from ..base import Skill
 
@@ -27,9 +31,7 @@ class SummarizeSkill(Skill):
     def __init__(self, model: str = "openai/gpt-4o-mini") -> None:
         self._model = model
 
-    async def execute(self, text: str, max_words: int = 200, **_: Any) -> str:  # type: ignore[override]
-        import litellm
-
+    async def execute(self, text: str, max_words: int = 200, **_: Any) -> str:  # type: ignore[override]  # pylint: disable=arguments-differ
         prompt = (
             f"Summarize the following text in at most {max_words} words. "
             "Be concise and preserve the key facts.\n\n"

@@ -14,8 +14,13 @@ visibility (`StreamPolicy`).
 
 - `src/deepcrew/agent.py` — `Agent` dataclass: model, system prompt, tools, memory, hooks,
   `response_model`, retry/fallback config.
-- `src/deepcrew/runner.py` — `run_agent()`: the core agentic loop (stream → buffer tool calls →
-  execute in parallel → repeat). Delegates to `loop.py` when `Agent.loop_config` is set.
+- `src/deepcrew/runner.py` — `run_agent()`, the public entry point: delegates to `loop.py`
+  when `Agent.loop_config` is set, otherwise to `engine.py`.
+- `src/deepcrew/engine.py` — `run_agent_turns()`: the core agentic loop (stream → buffer tool
+  calls → execute in parallel → repeat). Its parts: `prompting.py` (opening messages and
+  memory injection), `llm_stream.py` (reading a streamed reply), `tool_exec.py` (hooks and
+  tool dispatch), `structured.py` (`response_model` parsing). `llm_call.py` holds one-shot
+  judging/routing/reflection calls.
 - `src/deepcrew/models/catalog.py` — model metadata, live provider model listing, token counting
   and cost estimates over LiteLLM.
 - `src/deepcrew/tool_context.py` / `telemetry.py` — `get_tool_context()` for progress events from
@@ -37,7 +42,7 @@ visibility (`StreamPolicy`).
 - `src/deepcrew/episodic_memory.py` — `EpisodicMemory` / `Episode`: a ring-buffer log of past
   runs layered on any `MemoryProvider`, with dependency-free similarity+recency `recall()`.
   `Agent.episodic_memory` drives an automatic recall-before / record-after cycle in
-  `runner.py` (`_run_agent_turns` recalls; the public `run_agent` and `loop.py` record — one
+  `runner.py` (`engine.run_agent_turns` recalls and records; `loop.py` records — one
   episode per loop iteration via `record_agent_episode`).
 - `src/deepcrew/memory/` — `MemoryProvider` ABC + `InMemoryProvider`, `FileMemoryProvider`,
   `RedisMemoryProvider` (lazy-imported; needs the `redis` extra).
@@ -67,7 +72,7 @@ pip install -e .[dev,otel,fastapi,log]   # editable install with dev/otel/fastap
 pytest                                # run the test suite
 pytest --cov=deepcrew --cov-report=xml
 ruff check .                          # lint
-ruff format .                         # format
+black .                               # format
 mypy src/                             # type check
 python -m build                       # build sdist + wheel
 python sonar/scan.py                  # quality scan into local SonarQube (sonar/README.md)
@@ -76,11 +81,13 @@ python sonar/scan.py                  # quality scan into local SonarQube (sonar
 The Postgres and Mongo chat store tests run only when `DEEPCREW_TEST_POSTGRES_URL` /
 `DEEPCREW_TEST_MONGO_URL` are set (CI provides both).
 
-CI (`.github/workflows/ci.yml`) runs lint (ruff + mypy + a version-consistency check) on Python
+CI (`.github/workflows/ci.yml`) runs lint (ruff + black + mypy + a version-consistency check) on Python
 3.12 and the test suite across 3.11/3.12/3.13.
 
 ## Conventions
 
+- Formatting is Black, linting is Ruff and Pylint. Silence a rule only on the line that needs
+  it, with the reason after the disable comment.
 - Async-first throughout; parallel fan-out via `asyncio.gather(..., return_exceptions=True)`.
 - Dataclasses for config objects; `from __future__ import annotations` in every module.
 - Custom exceptions all inherit from `DeepCrewError` (`exceptions.py`).
@@ -111,11 +118,11 @@ CI (`.github/workflows/ci.yml`) runs lint (ruff + mypy + a version-consistency c
 
 ## Where to look first
 
-- Adding a feature that touches the agentic loop → start in `runner.py`.
+- Adding a feature that touches the agentic loop → start in `engine.py`.
 - Adding a feature that touches multi-agent coordination → start in `orchestrator.py` or
   `workflow.py`.
 - Adding a memory type → mirror `procedural_memory.py` / `episodic_memory.py`: a class over a
-  `MemoryProvider` with indexed keys + a `__meta__` key, wired into `runner.py` alongside the
+  `MemoryProvider` with indexed keys + a `__meta__` key, wired into `prompting.py` alongside the
   other memory injections and (optionally) `loop.py`.
 - Verifying a feature works against a real model → add a `tests/live/` test with a
   `pytest.mark.live(feature=..., watch=[...])` marker; run `pytest --live`.

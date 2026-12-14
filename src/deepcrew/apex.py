@@ -1,11 +1,16 @@
+"""APEX: merging the results of agents that ran in parallel."""
+
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from dataclasses import dataclass
 
 import litellm
 
+from .agent import Agent
+from .engine import run_agent_turns
 from .logging_config import elapsed_ms, get_logger
 from .models.catalog import estimate_cost
 from .types import AgentResult, EventType, StreamEvent, ToolDef
@@ -50,6 +55,16 @@ class ApexCitation:
     confidence: float
 
 
+@dataclass
+class _Draft:
+    """The synthesis model's raw reply and what it cost."""
+
+    text: str
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float | None
+
+
 class APEXSynthesizer:
     """
     APEX (Assembly & Precision Executor) — the intelligent synthesis engine for deepcrew-ai.
@@ -79,62 +94,19 @@ class APEXSynthesizer:
         if queue:
             await queue.put(StreamEvent(EventType.APEX_START, {"agents": len(results)}, "apex"))
 
-        cfg = self._config
-        citation_instr = _APEX_CITATION_INSTRUCTION if cfg.cite_sources else ""
-        system = cfg.system_prompt or _APEX_SYSTEM.format(citation_instruction=citation_instr)
-
-        parts = [f"Original query: {original_query}\n"]
-        for r in results:
-            parts.append(f"--- Agent: {r.agent_id} ---\n{r.text}\n")
-        synthesis_prompt = "\n".join(parts)
-
-        if cfg.allow_tools and tool_defs:
-            from .agent import Agent
-            from .runner import run_agent
-
-            apex_agent = Agent(
-                name="apex",
-                model=self._model,
-                system_prompt=system,
-            )
-            result = await run_agent(
-                apex_agent,
-                [{"role": "user", "content": synthesis_prompt}],
-                tool_defs=tool_defs,
-                queue=queue,
-                agent_id="apex",
-            )
-            text = result.text
-            in_tok = result.input_tokens
-            out_tok = result.output_tokens
-            cost = result.cost_usd
-        else:
-            resp = await litellm.acompletion(
-                model=self._model,
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": synthesis_prompt},
-                ],
-                stream=False,
-            )
-            text = resp.choices[0].message.content or ""
-            usage = getattr(resp, "usage", None)
-            in_tok = getattr(usage, "prompt_tokens", 0) or 0
-            out_tok = getattr(usage, "completion_tokens", 0) or 0
-            cost = estimate_cost(self._model, in_tok, out_tok)
-
-        confidence = self._extract_confidence(text)
-        clean_text = self._strip_confidence_line(text)
+        draft = await self._draft(original_query, results, queue, tool_defs)
+        confidence = self._extract_confidence(draft.text)
+        clean_text = self._strip_confidence_line(draft.text)
 
         apex_result = AgentResult(
             agent_id="apex",
             text=clean_text,
-            input_tokens=in_tok,
-            output_tokens=out_tok,
+            input_tokens=draft.input_tokens,
+            output_tokens=draft.output_tokens,
             model=self._model,
             confidence=confidence,
             messages=[{"role": "assistant", "content": clean_text}],
-            cost_usd=cost,
+            cost_usd=draft.cost_usd,
         )
 
         log.info(
@@ -154,9 +126,50 @@ class APEXSynthesizer:
 
         return apex_result
 
-    def _extract_confidence(self, text: str) -> float:
-        import re
+    async def _draft(
+        self,
+        original_query: str,
+        results: list[AgentResult],
+        queue: asyncio.Queue[StreamEvent | None] | None,
+        tool_defs: list[ToolDef] | None,
+    ) -> _Draft:
+        """Ask the model to merge the results, with tools if the config allows them."""
+        cfg = self._config
+        citation_instr = _APEX_CITATION_INSTRUCTION if cfg.cite_sources else ""
+        system = cfg.system_prompt or _APEX_SYSTEM.format(citation_instruction=citation_instr)
+        parts = [f"Original query: {original_query}\n"]
+        parts.extend(f"--- Agent: {r.agent_id} ---\n{r.text}\n" for r in results)
+        prompt = "\n".join(parts)
 
+        if cfg.allow_tools and tool_defs:
+            result = await run_agent_turns(
+                Agent(name="apex", model=self._model, system_prompt=system),
+                [{"role": "user", "content": prompt}],
+                tool_defs=tool_defs,
+                queue=queue,
+                agent_id="apex",
+            )
+            return _Draft(result.text, result.input_tokens, result.output_tokens, result.cost_usd)
+
+        resp = await litellm.acompletion(
+            model=self._model,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+            stream=False,
+        )
+        usage = getattr(resp, "usage", None)
+        in_tok = getattr(usage, "prompt_tokens", 0) or 0
+        out_tok = getattr(usage, "completion_tokens", 0) or 0
+        return _Draft(
+            text=resp.choices[0].message.content or "",
+            input_tokens=in_tok,
+            output_tokens=out_tok,
+            cost_usd=estimate_cost(self._model, in_tok, out_tok),
+        )
+
+    def _extract_confidence(self, text: str) -> float:
         m = re.search(r"CONFIDENCE:\s*([\d.]+)", text)
         if m:
             try:
@@ -167,14 +180,14 @@ class APEXSynthesizer:
         return 0.8  # sensible default when not parseable
 
     def _strip_confidence_line(self, text: str) -> str:
-        import re
-
         return re.sub(r"\nCONFIDENCE:\s*[\d.]+\s*$", "", text).rstrip()
 
-    def build_citations(self, results: list[AgentResult], synthesis: str) -> list[ApexCitation]:
+    def build_citations(
+        self,
+        results: list[AgentResult],  # pylint: disable=unused-argument  # public signature
+        synthesis: str,
+    ) -> list[ApexCitation]:
         """Extract inline [source: agent_name] citations from the synthesis text."""
-        import re
-
         citations: list[ApexCitation] = []
         for match in re.finditer(r"\[source:\s*(\w+)\]", synthesis):
             agent_id = match.group(1)

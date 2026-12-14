@@ -54,8 +54,10 @@ def get_tool_context() -> ToolContext | None:
 
 
 def set_tool_context(context: ToolContext) -> Token[ToolContext | None]:
+    """Make ``context`` current; returns a token for resetting."""
     return _current.set(context)
 
 
 def reset_tool_context(token: Token[ToolContext | None]) -> None:
+    """Restore the context that was current before."""
     _current.reset(token)

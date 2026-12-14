@@ -23,12 +23,12 @@ def _reset_logging(monkeypatch):
     saved = root.handlers[:]
     saved_level, saved_propagate = root.level, root.propagate
     root.handlers = [logging.NullHandler()]
-    lc._configured = False
+    lc._state["configured"] = False
     yield
     root.handlers = saved
     root.setLevel(saved_level)
     root.propagate = saved_propagate
-    lc._configured = False
+    lc._state["configured"] = False
 
 
 def _managed_handlers(logger: logging.Logger) -> list[logging.Handler]:
@@ -128,13 +128,13 @@ def test_silent_by_default():
     root = logging.getLogger("deepcrew")
     assert _managed_handlers(root) == []
     get_logger("quiet").info("should not be configured")
-    assert lc._configured is False
+    assert lc._state["configured"] is False
 
 
 def test_env_var_triggers_autoconfigure(monkeypatch):
     monkeypatch.setenv("DEEPCREW_LOG_PROFILE", "prod")
     get_logger("auto").info("hi")
-    assert lc._configured is True
+    assert lc._state["configured"] is True
     assert isinstance(_managed_handlers(logging.getLogger("deepcrew"))[0].formatter, JsonFormatter)
 
 

@@ -1,3 +1,5 @@
+"""Conversations and messages as they are stored."""
+
 from __future__ import annotations
 
 import time
@@ -7,6 +9,7 @@ from typing import Any, Literal
 
 
 def new_id() -> str:
+    """A random identifier for a conversation or message."""
     return uuid.uuid4().hex
 
 
@@ -44,4 +47,5 @@ class ChatMessage:
 
     @property
     def role(self) -> str:
+        """The wrapped message's role."""
         return str(self.message.get("role", ""))

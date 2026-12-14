@@ -11,6 +11,7 @@ pytestmark = pytest.mark.live(
     feature="episodic_memory",
     watch=[
         "src/deepcrew/episodic_memory.py",
+        "src/deepcrew/engine.py",
         "src/deepcrew/runner.py",
         "src/deepcrew/loop.py",
     ],

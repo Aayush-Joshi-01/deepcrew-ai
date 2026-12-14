@@ -1,7 +1,14 @@
+"""The ``deepcrew`` command line entry point."""
+
 from __future__ import annotations
 
 import argparse
 import asyncio
+
+from .. import __version__
+from ..logging_config import configure_logging
+from .agents_cmd import list_agents
+from .run_cmd import run_workflow_file
 
 
 def _add_logging_args(parser: argparse.ArgumentParser) -> None:
@@ -26,8 +33,6 @@ def _add_logging_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _configure_from_args(args: argparse.Namespace) -> None:
-    from ..logging_config import configure_logging
-
     overrides: dict[str, object] = {}
     profile: str = "quiet"
     if args.verbose:
@@ -44,8 +49,7 @@ def _configure_from_args(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    from .. import __version__
-
+    """Parse arguments and run the chosen command."""
     parser = argparse.ArgumentParser(
         prog="deepcrew",
         description="deepcrew-ai — multi-agent AI library CLI",
@@ -70,12 +74,8 @@ def main() -> None:
     _configure_from_args(args)
 
     if args.command == "run":
-        from .run_cmd import run_workflow_file
-
         asyncio.run(run_workflow_file(args.file, args.input, not args.no_stream))
     elif args.command == "agents" and args.agents_cmd == "list":
-        from .agents_cmd import list_agents
-
         list_agents(args.config)
 
 

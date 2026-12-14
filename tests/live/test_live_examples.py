@@ -14,6 +14,7 @@ pytestmark = pytest.mark.live(
     watch=[
         "examples/episodic_memory.py",
         "examples/procedural_memory.py",
+        "src/deepcrew/engine.py",
         "src/deepcrew/runner.py",
         "src/deepcrew/episodic_memory.py",
         "src/deepcrew/procedural_memory.py",

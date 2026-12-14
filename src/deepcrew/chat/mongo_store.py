@@ -36,8 +36,11 @@ class MongoChatStore(ChatStore):
             raise ChatError("Pass exactly one of url or database")
         self._client: Any | None = None
         if database is None:
+            # pylint: disable=import-outside-toplevel  # optional or private
             try:
-                from pymongo import AsyncMongoClient
+                from pymongo import (
+                    AsyncMongoClient,
+                )
             except ImportError as exc:
                 raise ChatError(
                     "The pymongo package is not installed. "

@@ -141,7 +141,7 @@ async def test_loop_convergence_fn_only_regression():
         text = "not yet" if call_count < 2 else "done"
         return _agent_result(agent.name, text)
 
-    with patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)):
+    with patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)):
         result = await run_agent_loop(agent, [{"role": "user", "content": "go"}])
 
     assert result.text == "done"
@@ -180,7 +180,7 @@ async def test_loop_verifier_drives_convergence_and_refine_message():
         return fb
 
     with (
-        patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
+        patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
         patch.object(Verifier, "evaluate", new=AsyncMock(side_effect=fake_evaluate)),
     ):
         result = await run_agent_loop(agent, [{"role": "user", "content": "Explain CRISPR"}])
@@ -214,7 +214,7 @@ async def test_loop_emits_verifier_scored_event():
 
     queue: asyncio.Queue = asyncio.Queue()
     with (
-        patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
+        patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
         patch.object(Verifier, "evaluate", new=AsyncMock(side_effect=fake_evaluate)),
     ):
         await run_agent_loop(agent, [{"role": "user", "content": "hi"}], queue=queue)
@@ -254,7 +254,7 @@ async def test_loop_playbook_injected_on_second_run_with_shared_procedural_memor
         return VerifierFeedback(score=0.95, issues=[], suggestion="", converged=True)
 
     with (
-        patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
+        patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
         patch.object(Verifier, "evaluate", new=AsyncMock(side_effect=fake_evaluate_high)),
     ):
         await run_agent_loop(make_agent(), [{"role": "user", "content": "Explain CRISPR"}])
@@ -293,7 +293,7 @@ async def test_loop_procedural_memory_without_verifier_is_noop():
     async def fake_run_agent(agent, messages, **kwargs):
         return _agent_result(agent.name, "an answer")
 
-    with patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)):
+    with patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)):
         result = await run_agent_loop(agent, [{"role": "user", "content": "go"}])
 
     assert result.text == "an answer"
@@ -329,7 +329,7 @@ async def test_loop_adaptive_stops_early_on_plateau():
         return VerifierFeedback(score=score_sequence[idx], converged=False)
 
     with (
-        patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
+        patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
         patch.object(Verifier, "evaluate", new=AsyncMock(side_effect=fake_evaluate)),
     ):
         result = await run_agent_loop(agent, [{"role": "user", "content": "go"}])
@@ -359,7 +359,7 @@ async def test_loop_adaptive_without_verifier_is_noop_regression():
         text = "not yet" if call_count < 2 else "done"
         return _agent_result(agent.name, text)
 
-    with patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)):
+    with patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)):
         result = await run_agent_loop(agent, [{"role": "user", "content": "go"}])
 
     assert result.text == "done"
@@ -394,7 +394,7 @@ async def test_loop_adaptive_never_exceeds_max_iterations():
         return VerifierFeedback(score=0.1 * call_count, converged=False)
 
     with (
-        patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
+        patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
         patch.object(Verifier, "evaluate", new=AsyncMock(side_effect=fake_evaluate)),
     ):
         result = await run_agent_loop(agent, [{"role": "user", "content": "go"}])
@@ -428,7 +428,7 @@ async def test_loop_branching_picks_highest_scored_branch():
 
     queue: asyncio.Queue = asyncio.Queue()
     with (
-        patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
+        patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
         patch.object(Verifier, "evaluate", new=AsyncMock(side_effect=fake_evaluate)),
     ):
         result = await run_agent_loop(agent, [{"role": "user", "content": "go"}], queue=queue)
@@ -468,7 +468,7 @@ async def test_loop_branching_no_verifier_uses_apex_synthesis():
         return _agent_result("apex", "merged answer")
 
     with (
-        patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
+        patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
         patch.object(APEXSynthesizer, "synthesize", new=fake_synthesize),
     ):
         result = await run_agent_loop(agent, [{"role": "user", "content": "go"}])
@@ -498,7 +498,7 @@ async def test_loop_branches_one_is_regression_safe():
         text = "not yet" if call_count < 2 else "done"
         return _agent_result(agent.name, text)
 
-    with patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)):
+    with patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)):
         result = await run_agent_loop(agent, [{"role": "user", "content": "go"}])
 
     assert result.text == "done"
@@ -520,7 +520,7 @@ async def test_loop_branching_token_totals_sum_across_branches():
         return VerifierFeedback(score=0.9, converged=True)
 
     with (
-        patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
+        patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
         patch.object(Verifier, "evaluate", new=AsyncMock(side_effect=fake_evaluate)),
     ):
         result = await run_agent_loop(agent, [{"role": "user", "content": "go"}])
@@ -551,7 +551,7 @@ async def test_loop_auto_extract_skill_registers_skill_above_threshold():
 
     queue: asyncio.Queue = asyncio.Queue()
     with (
-        patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
+        patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
         patch.object(Verifier, "evaluate", new=AsyncMock(side_effect=fake_evaluate)),
     ):
         await run_agent_loop(agent, [{"role": "user", "content": "Explain CRISPR"}], queue=queue)
@@ -588,7 +588,7 @@ async def test_loop_auto_extract_skill_below_threshold_skips():
         return VerifierFeedback(score=0.7, converged=True)
 
     with (
-        patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
+        patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
         patch.object(Verifier, "evaluate", new=AsyncMock(side_effect=fake_evaluate)),
     ):
         await run_agent_loop(agent, [{"role": "user", "content": "Explain CRISPR"}])
@@ -611,7 +611,7 @@ async def test_loop_auto_extract_skill_disabled_by_default():
         return VerifierFeedback(score=0.99, converged=True)
 
     with (
-        patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
+        patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
         patch.object(Verifier, "evaluate", new=AsyncMock(side_effect=fake_evaluate)),
     ):
         await run_agent_loop(agent, [{"role": "user", "content": "Explain CRISPR"}])
@@ -641,7 +641,7 @@ async def test_loop_auto_extract_skill_not_triggered_on_max_iterations_exhaustio
         return VerifierFeedback(score=0.95, converged=False)
 
     with (
-        patch("deepcrew.runner._run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
+        patch("deepcrew.engine.run_agent_turns", new=AsyncMock(side_effect=fake_run_agent)),
         patch.object(Verifier, "evaluate", new=AsyncMock(side_effect=fake_evaluate)),
     ):
         await run_agent_loop(agent, [{"role": "user", "content": "Explain CRISPR"}])

@@ -27,6 +27,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Literal
 
+from .llm_call import ask_once
 from .logging_config import get_logger
 
 if TYPE_CHECKING:
@@ -83,6 +84,12 @@ _STOPWORDS = frozenset(
         "them",
         "our",
     ]
+)
+
+
+_REFLECT_PROMPT = (
+    "You distill a single, reusable one-sentence lesson from one agent run. "
+    "Respond with ONLY that sentence, no preamble."
 )
 
 
@@ -234,34 +241,15 @@ class EpisodicMemory:
         """One LLM call distilling a one-sentence lesson. ``None`` without ``reflect_model``."""
         if not self._reflect_model:
             return None
+        score = f" (score {episode.score:.2f})" if episode.score is not None else ""
+        prompt = (
+            f"Query: {episode.query}\nOutcome: {episode.outcome}{score}"
+            f"\nAnswer: {episode.response[:1500]}"
+        )
         try:
-            import litellm
-
-            resp = await litellm.acompletion(
-                model=self._reflect_model,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": (
-                            "You distill a single, reusable one-sentence lesson from one "
-                            "agent run. Respond with ONLY that sentence, no preamble."
-                        ),
-                    },
-                    {
-                        "role": "user",
-                        "content": (
-                            f"Query: {episode.query}\n"
-                            f"Outcome: {episode.outcome}"
-                            + (f" (score {episode.score:.2f})" if episode.score is not None else "")
-                            + f"\nAnswer: {episode.response[:1500]}"
-                        ),
-                    },
-                ],
-                stream=False,
-            )
-            text = (resp.choices[0].message.content or "").strip()
+            text = (await ask_once(self._reflect_model, prompt, system=_REFLECT_PROMPT)).strip()
             return text or None
-        except Exception:
+        except Exception:  # pylint: disable=broad-exception-caught  # optional step
             log.warning("episode reflection failed", namespace=self._namespace, exc_info=True)
             return None
 

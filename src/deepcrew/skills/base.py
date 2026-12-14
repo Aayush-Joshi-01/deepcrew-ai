@@ -1,5 +1,9 @@
+"""The Skill interface and the ``@skill`` decorator."""
+
 from __future__ import annotations
 
+import asyncio
+import inspect
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from typing import Any
@@ -57,7 +61,6 @@ def skill(
         async def my_skill(query: str) -> str:
             ...
     """
-    import inspect
 
     def _make_skill(func: Callable[..., Any]) -> FunctionSkill:
         skill_name = name or func.__name__
@@ -112,8 +115,6 @@ class FunctionSkill(Skill):
         self.parameters = _parameters
 
     async def execute(self, **kwargs: Any) -> str:
-        import asyncio
-
         result = self._fn(**kwargs)
         if asyncio.iscoroutine(result):
             result = await result

@@ -1,21 +1,21 @@
+"""MCP over streamable HTTP."""
+
 from __future__ import annotations
 
 import asyncio
 import contextlib
-import json
 from typing import Any
 
 import httpx
 
 from ..exceptions import MCPError
 from ..logging_config import get_logger
-from ..types import ToolDef
-from .base import MCPClient, _parse_mcp_tool
+from .base import INITIALIZE_PARAMS, INITIALIZED, JSONRPCClient
 
 log = get_logger("mcp.http")
 
 
-class HTTPMCP(MCPClient):
+class HTTPMCP(JSONRPCClient):
     """
     MCP client using the modern streamable-HTTP transport (MCP spec 2024-11-05+).
 
@@ -58,8 +58,6 @@ class HTTPMCP(MCPClient):
         self._retries = retries
         self._session_id: str | None = None
         self._http: httpx.AsyncClient | None = None
-        self._tool_cache: list[ToolDef] | None = None
-        self._msg_id = 0
 
     def _headers(self) -> dict[str, str]:
         h = {"Content-Type": "application/json", **self._extra_headers}
@@ -79,11 +77,7 @@ class HTTPMCP(MCPClient):
                 "jsonrpc": "2.0",
                 "id": self._msg_id,
                 "method": "initialize",
-                "params": {
-                    "protocolVersion": "2024-11-05",
-                    "capabilities": {},
-                    "clientInfo": {"name": "deepcrew", "version": "0.1.0"},
-                },
+                "params": INITIALIZE_PARAMS,
             },
             skip_session=True,
         )
@@ -96,11 +90,7 @@ class HTTPMCP(MCPClient):
         # Send notifications/initialized (fire-and-forget)
         if self._http:
             with contextlib.suppress(Exception):
-                await self._http.post(
-                    self.url,
-                    json={"jsonrpc": "2.0", "method": "notifications/initialized"},
-                    headers=self._headers(),
-                )
+                await self._http.post(self.url, json=INITIALIZED, headers=self._headers())
 
     async def _raw_post(
         self, payload: dict[str, Any], skip_session: bool = False
@@ -138,39 +128,8 @@ class HTTPMCP(MCPClient):
             log.error("HTTPMCP connection error after retries: %s", exc)
             raise MCPError(f"HTTPMCP connection error: {exc}") from exc
 
-    async def list_tools(self) -> list[ToolDef]:
-        if self._tool_cache is not None:
-            return self._tool_cache
-        self._msg_id += 1
-        body = await self._post(
-            {"jsonrpc": "2.0", "id": self._msg_id, "method": "tools/list", "params": {}}
-        )
-        if "error" in body:
-            log.error("HTTPMCP tools/list failed: %s", body["error"])
-            raise MCPError(f"tools/list failed: {body['error']}")
-        raw_tools: list[dict] = body.get("result", {}).get("tools", [])
-        self._tool_cache = [_parse_mcp_tool(t, self) for t in raw_tools]
-        return self._tool_cache
-
-    async def call_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any] | str:
-        self._msg_id += 1
-        body = await self._post(
-            {
-                "jsonrpc": "2.0",
-                "id": self._msg_id,
-                "method": "tools/call",
-                "params": {"name": name, "arguments": args},
-            }
-        )
-        if "error" in body:
-            log.error("HTTPMCP tool %r call failed: %s", name, body["error"])
-            raise MCPError(f"Tool {name!r} call failed: {body['error']}")
-        result = body.get("result", {})
-        if isinstance(result, dict) and "content" in result:
-            contents = result["content"]
-            if contents and isinstance(contents[0], dict):
-                return contents[0].get("text", json.dumps(result))
-        return result
+    async def _exchange(self, message: dict[str, Any]) -> dict[str, Any]:
+        return await self._post(message)
 
     async def close(self) -> None:
         if self._http:

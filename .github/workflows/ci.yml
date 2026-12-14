@@ -44,8 +44,8 @@ jobs:
         run: pip install -e .[dev]
       - name: Ruff check
         run: ruff check .
-      - name: Ruff format check
-        run: ruff format --check .
+      - name: Black format check
+        run: black --check .
       - name: Mypy
         run: mypy src/
       - name: Verify pyproject/package version match

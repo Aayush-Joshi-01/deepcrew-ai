@@ -17,7 +17,7 @@
 ## Checklist
 
 - [ ] `ruff check .` passes
-- [ ] `ruff format --check .` passes
+- [ ] `black --check .` passes
 - [ ] `mypy src/` passes
 - [ ] `pytest` passes
 - [ ] Added or updated tests covering this change

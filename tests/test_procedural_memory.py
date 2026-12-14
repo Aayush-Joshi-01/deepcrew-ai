@@ -90,9 +90,7 @@ async def test_load_returns_empty_list_when_nothing_persisted():
 async def test_reflect_model_produces_llm_candidates():
     resp = MagicMock()
     resp.choices = [MagicMock()]
-    resp.choices[
-        0
-    ].message.content = (
+    resp.choices[0].message.content = (
         '{"helpful": ["Start with a concrete example"], "harmful": ["Do not hand-wave"]}'
     )
     with patch("litellm.acompletion", new=AsyncMock(return_value=resp)):

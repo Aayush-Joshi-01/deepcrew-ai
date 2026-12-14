@@ -79,6 +79,7 @@ class TextPart:
     text: str
 
     def to_block(self) -> dict:
+        """As an OpenAI content block."""
         return {"type": "text", "text": self.text}
 
 
@@ -90,6 +91,7 @@ class ImagePart:
     detail: str | None = None
 
     def to_block(self) -> dict:
+        """As an OpenAI content block."""
         image_url: dict[str, str] = {"url": self.url}
         if self.detail:
             image_url["detail"] = self.detail
@@ -108,6 +110,7 @@ class DocumentPart:
     filename: str = "document.pdf"
 
     def to_block(self) -> dict:
+        """As an OpenAI content block."""
         return {"type": "file", "file": {"file_data": self.data_url, "filename": self.filename}}
 
 

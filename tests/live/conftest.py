@@ -13,7 +13,7 @@ Each live test declares what it covers::
 
     pytestmark = pytest.mark.live(
         feature="episodic_memory",
-        watch=["src/deepcrew/episodic_memory.py", "src/deepcrew/runner.py"],
+        watch=["src/deepcrew/episodic_memory.py", "src/deepcrew/engine.py"],
     )
 """
 

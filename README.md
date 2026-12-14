@@ -933,7 +933,7 @@ Requires Python 3.11+.
 
 ```bash
 pip install -e ".[dev,otel,fastapi,log]"
-ruff check . && ruff format --check . && mypy src/
+ruff check . && black --check . && mypy src/
 pytest                              # fully mocked, offline, no API keys needed
 ```
 

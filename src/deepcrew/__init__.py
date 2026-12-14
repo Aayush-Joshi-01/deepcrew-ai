@@ -35,8 +35,9 @@ DAG workflow::
     result = await workflow.run("Quantum computing trends")
 """
 
+import importlib
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .agent import Agent
 from .apex import ApexCitation, ApexConfig, APEXSynthesizer
@@ -124,6 +125,12 @@ from .workflow import WorkflowBuilder
 logging.getLogger("deepcrew").addHandler(logging.NullHandler())
 
 __version__ = "0.6.1"
+
+if TYPE_CHECKING:
+    from .chat.mongo_store import MongoChatStore
+    from .chat.postgres_store import PostgresChatStore
+    from .integrations.fastapi import create_stream_router
+    from .memory.redis_provider import RedisMemoryProvider
 
 __all__ = [
     # APEX
@@ -249,18 +256,16 @@ __all__ = [
 ]
 
 
+_LAZY = {
+    "MongoChatStore": "deepcrew.chat.mongo_store",
+    "PostgresChatStore": "deepcrew.chat.postgres_store",
+    "RedisMemoryProvider": "deepcrew.memory.redis_provider",
+    "create_stream_router": "deepcrew.integrations.fastapi",
+}
+
+
 def __getattr__(name: str) -> Any:
-    """Lazily expose optional-dependency integrations without importing them eagerly."""
-    if name == "create_stream_router":
-        from .integrations.fastapi import create_stream_router
-
-        return create_stream_router
-    if name == "RedisMemoryProvider":
-        from .memory.redis_provider import RedisMemoryProvider
-
-        return RedisMemoryProvider
-    if name in ("MongoChatStore", "PostgresChatStore"):
-        from . import chat
-
-        return getattr(chat, name)
+    """Expose optional-dependency classes without importing their packages eagerly."""
+    if name in _LAZY:
+        return getattr(importlib.import_module(_LAZY[name]), name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

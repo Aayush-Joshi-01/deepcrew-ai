@@ -24,6 +24,7 @@ Public API (also re-exported from ``deepcrew``):
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import logging
 import os
@@ -49,7 +50,8 @@ logging.addLevelName(TRACE, "TRACE")
 
 _ROOT_LOGGER_NAME = "deepcrew"
 _HANDLER_TAG = "_deepcrew_managed"
-_configured = False
+# Mutable module state, kept in a dict so functions need no `global`.
+_state = {"configured": False}
 
 Profile = Literal["dev", "prod", "verbose", "quiet"]
 
@@ -130,6 +132,17 @@ class LoggingConfig:
     set True if you want to route them through your own root configuration."""
 
 
+_CALLER_FIELDS = (
+    "level",
+    "format",
+    "color",
+    "timestamps",
+    "stream",
+    "logger_name",
+    "propagate",
+)
+
+
 def _coerce_level(value: int | str) -> int:
     if isinstance(value, int):
         return value
@@ -175,16 +188,19 @@ def _resolve_config(
         cfg.profile = cast(Profile, profile)
 
     # caller args win over the profile preset (only the knobs they actually set)
-    default = LoggingConfig()
-    _fields = ("level", "format", "color", "timestamps", "stream", "logger_name", "propagate")
     caller_set = set(overrides)
     if isinstance(profile_or_config, LoggingConfig):
-        caller_set |= {f for f in _fields if getattr(base, f) != getattr(default, f)}
-    for f in _fields:
-        if f in caller_set:
-            setattr(cfg, f, getattr(base, f))
+        default = LoggingConfig()
+        caller_set |= {f for f in _CALLER_FIELDS if getattr(base, f) != getattr(default, f)}
+    for name in _CALLER_FIELDS:
+        if name in caller_set:
+            setattr(cfg, name, getattr(base, name))
 
-    # env vars win over everything
+    _apply_env(cfg)  # env vars win over everything
+    return cfg
+
+
+def _apply_env(cfg: LoggingConfig) -> None:
     if "DEEPCREW_LOG_LEVEL" in os.environ:
         cfg.level = os.environ["DEEPCREW_LOG_LEVEL"]
     env_fmt = os.environ.get("DEEPCREW_LOG_FORMAT")
@@ -193,12 +209,10 @@ def _resolve_config(
     env_time = _env_bool("DEEPCREW_LOG_TIME")
     if env_time is not None:
         cfg.timestamps = env_time
-    env_color_raw = os.environ.get("DEEPCREW_LOG_COLOR")
-    if env_color_raw is not None:
-        cfg.color = (
-            None if env_color_raw.strip().lower() == "auto" else _env_bool("DEEPCREW_LOG_COLOR")
-        )
-    return cfg
+    env_color = os.environ.get("DEEPCREW_LOG_COLOR")
+    if env_color is not None:
+        auto = env_color.strip().lower() == "auto"
+        cfg.color = None if auto else _env_bool("DEEPCREW_LOG_COLOR")
 
 
 def _should_color(stream: TextIO, explicit: bool | None) -> bool:
@@ -210,7 +224,7 @@ def _should_color(stream: TextIO, explicit: bool | None) -> bool:
         return True
     try:
         return bool(stream.isatty())
-    except Exception:
+    except Exception:  # pylint: disable=broad-exception-caught  # logging never raises
         return False
 
 
@@ -292,11 +306,16 @@ def _render_value(value: Any) -> str:
 
 def _escape_markup(text: str) -> str:
     """Escape rich console markup so literal ``[...]`` in messages is not parsed."""
+    # pylint: disable=import-outside-toplevel  # optional or private
     try:
-        from rich.markup import escape
+        from rich.markup import (
+            escape,
+        )
 
         return str(escape(text))
-    except Exception:  # pragma: no cover - rich is present on this path
+    except (
+        Exception  # pylint: disable=broad-exception-caught  # logging never raises
+    ):  # pragma: no cover - rich is present on this path  # pylint: disable=broad-exception-caught  # logging never raises
         return text
 
 
@@ -345,10 +364,12 @@ class StructuredAdapter(logging.LoggerAdapter):
         return msg, passthrough
 
     def bind(self, **fields: Any) -> StructuredAdapter:
+        """A logger that adds these fields to every record."""
         merged = {**(self.extra or {}), **fields}
         return StructuredAdapter(self.logger, merged)
 
     def trace(self, msg: Any, *args: Any, **kwargs: Any) -> None:
+        """Log at TRACE, below DEBUG."""
         if self.isEnabledFor(TRACE):
             m, kw = self.process(msg, kwargs)
             self.logger.log(TRACE, m, *args, **kw)
@@ -368,7 +389,7 @@ def get_logger(name: str) -> StructuredAdapter:
         log = get_logger("myapp.tools.pricing")
         log.info("price lookup", sku=sku, region=region, duration_ms=12.4)
     """
-    if _has_log_env() and not _configured:
+    if _has_log_env() and not _state["configured"]:
         configure_logging(None)
     short = name.split("deepcrew.", 1)[-1] if name.startswith("deepcrew.") else name
     full = _ROOT_LOGGER_NAME if short == _ROOT_LOGGER_NAME else f"{_ROOT_LOGGER_NAME}.{short}"
@@ -390,7 +411,6 @@ def configure_logging(
     Idempotent: calling it again replaces the single managed handler rather than
     stacking. ``DEEPCREW_LOG*`` env vars always override the arguments.
     """
-    global _configured
 
     cfg = _resolve_config(profile_or_config, overrides)
     stream = cfg.stream or sys.stderr
@@ -421,21 +441,25 @@ def configure_logging(
     setattr(handler, _HANDLER_TAG, True)
     logger.addHandler(handler)
 
-    _configured = True
+    _state["configured"] = True
     return logger
 
 
 def _rich_available() -> bool:
     try:
-        import rich.logging  # noqa: F401
-    except Exception:
+        return importlib.util.find_spec("rich.logging") is not None
+    except ModuleNotFoundError:
         return False
-    return True
 
 
 def _make_rich_handler(stream: TextIO, timestamps: bool) -> logging.Handler:
-    from rich.console import Console
-    from rich.logging import RichHandler
+    # pylint: disable=import-outside-toplevel  # optional or private
+    from rich.console import (
+        Console,
+    )
+    from rich.logging import (
+        RichHandler,
+    )
 
     return RichHandler(
         console=Console(file=stream, force_terminal=True),

@@ -1,3 +1,5 @@
+"""Model Context Protocol clients and the manager that combines them."""
+
 from .base import MCPClient
 from .http import HTTPMCP
 from .manager import MCPManager

@@ -1,0 +1,441 @@
+"""
+The agentic turn loop: call the model, run its tool calls, repeat.
+
+:func:`~deepcrew.run_agent` and the refinement loop both sit on top of
+:func:`run_agent_turns`; this module never looks at ``Agent.loop_config``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from functools import partial
+from typing import TYPE_CHECKING, Any
+
+import litellm
+
+from .content import extract_text
+from .episodic_memory import Episode
+from .exceptions import MaxTurnsError
+from .llm_stream import Reply, ReplyReader
+from .logging_config import elapsed_ms, get_logger
+from .models.catalog import estimate_cost, get_model_info
+from .observability import agent_span, llm_span, tool_span
+from .prompting import Prompt, build_prompt
+from .retry import with_retry_and_fallback
+from .structured import parse_structured_output
+from .tool_exec import ToolEnv, best_effort, dispatch_tool, tool_def_to_litellm
+from .types import AgentResult, EventType, StreamEvent, ToolDef
+
+if TYPE_CHECKING:
+    from .agent import Agent
+    from .observability import ObservabilityConfig
+
+litellm.drop_params = True
+
+log = get_logger("runner")
+
+EventQueue = asyncio.Queue[StreamEvent | None]
+
+
+@dataclass
+class _Totals:
+    """Running usage and tool calls across the turns of one run."""
+
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float | None = 0.0
+    tool_calls: list[dict[str, Any]] = field(default_factory=list)
+    call_counts: dict[str, int] = field(default_factory=dict)
+
+    def add(self, reply: Reply, cost: float | None) -> None:
+        """Count one reply; the cost is unknown once any call's cost is."""
+        self.input_tokens += reply.input_tokens
+        self.output_tokens += reply.output_tokens
+        known = self.cost_usd is not None and cost is not None
+        self.cost_usd = (self.cost_usd or 0.0) + (cost or 0.0) if known else None
+
+
+class _AgentRun:
+    """State of one run; each method is one step of a turn."""
+
+    def __init__(
+        self,
+        agent: Agent,
+        agent_id: str,
+        tool_defs: list[ToolDef],
+        queue: EventQueue | None,
+        observability: ObservabilityConfig | None,
+    ) -> None:
+        self.agent = agent
+        self.agent_id = agent_id
+        self.queue = queue
+        self.obs = observability
+        self.schemas = [tool_def_to_litellm(td) for td in tool_defs]
+        self.env = ToolEnv({td.name: td for td in tool_defs}, agent_id, agent.hooks, queue)
+        self.prompt = Prompt(history=[])
+        self.totals = _Totals()
+        # Messages this run produces. Kept apart from history, which compaction rewrites.
+        self.produced: list[dict[str, Any]] = []
+        self.answer = Reply()
+
+    async def emit(self, event: EventType, data: dict[str, Any]) -> None:
+        """Put an event on the stream, if there is one."""
+        if self.queue:
+            await self.queue.put(StreamEvent(event, data, self.agent_id))
+
+    async def run_turns(self) -> None:
+        """Take turns until the model answers or ``max_turns`` is spent."""
+        for turn in range(1, self.agent.max_turns + 1):
+            if await self._turn(turn):
+                return
+        log.error(
+            "max_turns exhausted",
+            event="error",
+            agent_id=self.agent_id,
+            max_turns=self.agent.max_turns,
+        )
+        raise MaxTurnsError(
+            f"Agent {self.agent_id!r} reached max_turns={self.agent.max_turns} without finishing"
+        )
+
+    async def _turn(self, turn: int) -> bool:
+        """One model call and its tools. True once the model has answered."""
+        started = time.perf_counter()
+        step: dict[str, Any] = {"agent_id": self.agent_id, "step": f"turn:{turn}", "turn": turn}
+        log.debug("turn start", event="step_start", max_turns=self.agent.max_turns, **step)
+
+        reply = await self._call_model()
+        self.answer = reply
+        log.trace(
+            "turn tokens",
+            agent_id=self.agent_id,
+            turn=turn,
+            input_tokens=self.totals.input_tokens,
+            output_tokens=self.totals.output_tokens,
+        )
+        if reply.tool_calls:
+            await self._run_tools(reply, turn)
+        log.debug(
+            "turn end",
+            event="step_done",
+            n_tool_calls=len(reply.tool_calls),
+            duration_ms=elapsed_ms(started),
+            **step,
+        )
+        return not reply.tool_calls
+
+    async def _fit_context(self, *, force: bool = False) -> None:
+        """Compact history in place; ``force`` after the provider rejected it as too long."""
+        manager = self.agent.context
+        if manager is None:
+            return
+        history = self.prompt.history
+        tools = self.schemas or None
+        if force:
+            result = await manager.compact(
+                history,
+                self.agent.model,
+                tools=tools,
+                queue=self.queue,
+                agent_id=self.agent_id,
+                allow_drop=True,
+            )
+        else:
+            result = await manager.prepare(
+                history, self.agent.model, tools=tools, queue=self.queue, agent_id=self.agent_id
+            )
+        history[:] = result.messages
+
+    def _request_kwargs(self) -> dict[str, Any]:
+        agent = self.agent
+        kwargs: dict[str, Any] = {
+            "model": agent.model,
+            "messages": self.prompt.history,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        }
+        if self.schemas:
+            kwargs.update(tools=self.schemas, tool_choice="auto")
+        if agent.temperature is not None:
+            kwargs["temperature"] = agent.temperature
+        if agent.max_tokens is not None:
+            kwargs["max_tokens"] = agent.max_tokens
+        kwargs.update(agent.extra_params)
+        return kwargs
+
+    async def _open_stream(self, kwargs: dict[str, Any], used: list[str]) -> Any:
+        """Start the call, with retry/fallback, compacting once if it is too long."""
+        if self.agent.retry_policy or self.agent.fallback_chain:
+
+            def call_model(model: str) -> Any:
+                used[0] = model
+                return litellm.acompletion(**{**kwargs, "model": model})
+
+            request = partial(
+                with_retry_and_fallback, call_model, self.agent, self.queue, self.agent_id
+            )
+        else:
+            request = partial(litellm.acompletion, **kwargs)
+
+        try:
+            return await request()
+        except litellm.ContextWindowExceededError:
+            if self.agent.context is None:
+                raise
+            await self._fit_context(force=True)
+            return await request()
+
+    async def _call_model(self) -> Reply:
+        await self._fit_context()
+        used = [self.agent.model]
+        started = time.perf_counter()
+        kwargs = self._request_kwargs()
+        with llm_span(self.obs, self.agent.model, self.agent_id):
+            response = await self._open_stream(kwargs, used)
+        reader = ReplyReader(self.queue, self.agent_id, follow_ups=self.prompt.follow_ups)
+        reply = await reader.read(response, started)
+
+        cost = estimate_cost(used[0], reply.input_tokens, reply.output_tokens, usage=reply.usage)
+        self.totals.add(reply, cost)
+        await self.emit(EventType.USAGE, _usage_data(used[0], reply, cost, elapsed_ms(started)))
+        return reply
+
+    async def _announce(self, reply: Reply) -> None:
+        for call in reply.tool_calls:
+            record = {"tool": call["name"], "args": call["args"]}
+            self.totals.tool_calls.append({**record, "agent_id": self.agent_id})
+            await self.emit(EventType.TOOL_CALL, {**record, "tool_call_id": call["id"]})
+
+    def _repeated(self, calls: list[dict[str, Any]]) -> set[int]:
+        """Indexes of calls the loop guard refuses."""
+        limit = self.agent.max_identical_tool_calls
+        if limit is None:
+            return set()
+        refused = set()
+        counts = self.totals.call_counts
+        for index, call in enumerate(calls):
+            key = f"{call['name']}:{json.dumps(call['args'], sort_keys=True, default=str)}"
+            counts[key] = counts.get(key, 0) + 1
+            if counts[key] > limit:
+                refused.add(index)
+        return refused
+
+    async def _run_tools(self, reply: Reply, turn: int) -> None:
+        await self._announce(reply)
+        calls = reply.tool_calls
+        assistant = _assistant_message(reply)
+        self.prompt.history.append(assistant)
+
+        names = [call["name"] for call in calls]
+        fields: dict[str, Any] = {"agent_id": self.agent_id, "turn": turn, "tools": names}
+        log.debug("tool call", event="tool_call", **fields)
+        started = time.perf_counter()
+        repeated = self._repeated(calls)
+        with tool_span(self.obs, ",".join(names), self.agent_id):
+            results = await asyncio.gather(
+                *[
+                    dispatch_tool(call, self.env, repeated=index in repeated)
+                    for index, call in enumerate(calls)
+                ]
+            )
+        log.debug(
+            "tool result",
+            event="tool_result",
+            n_errors=sum(1 for _, ok in results if not ok),
+            duration_ms=elapsed_ms(started),
+            **fields,
+        )
+
+        tool_messages = [
+            {"role": "tool", "tool_call_id": call["id"], "content": content}
+            for call, (content, _) in zip(calls, results, strict=True)
+        ]
+        self.prompt.history.extend(tool_messages)
+        # Added together, so the transcript never holds a call without its result.
+        self.produced.extend([assistant, *tool_messages])
+        for call, (content, ok) in zip(calls, results, strict=True):
+            if ok:
+                await self._remember(call["name"], content)
+
+    async def _remember(self, tool: str, content: str) -> None:
+        """Store notable tool results in memory."""
+        if not self.agent.memory:
+            return
+        key = f"tool:{tool}:{self.agent_id}"
+        await self.agent.memory.store(key, content[:500])
+        await self.emit(EventType.MEMORY_STORE, {"key": key})
+
+    async def result(self) -> AgentResult:
+        """Assemble the AgentResult, parsing structured output."""
+        parsed: Any = None
+        if self.agent.response_model is not None:
+            parsed = await parse_structured_output(
+                self.agent, self.answer.text, self.prompt.history
+            )
+        return AgentResult(
+            agent_id=self.agent_id,
+            text=self.answer.text,
+            tool_calls=self.totals.tool_calls,
+            input_tokens=self.totals.input_tokens,
+            output_tokens=self.totals.output_tokens,
+            model=self.agent.model,
+            episodes_recalled=self.prompt.episodes_recalled,
+            parsed=parsed,
+            messages=[*self.produced, {"role": "assistant", "content": self.answer.text}],
+            cost_usd=self.totals.cost_usd,
+            follow_ups=self.answer.follow_ups or [],
+        )
+
+
+async def run_agent_turns(  # pylint: disable=too-many-arguments  # mirrors run_agent
+    agent: Agent,
+    messages: list[dict[str, Any]],
+    *,
+    tool_defs: list[ToolDef] | None = None,
+    queue: EventQueue | None = None,
+    agent_id: str | None = None,
+    observability: ObservabilityConfig | None = None,
+    record_episode: bool = True,
+    transcript: list[dict[str, Any]] | None = None,
+) -> AgentResult:
+    """
+    Run one non-looped pass of ``agent``.
+
+    Takes the same arguments as :func:`~deepcrew.run_agent`; ``record_episode``
+    lets the refinement loop record episodes itself, with verifier scores.
+    """
+    agent_id = agent_id or agent.name
+    if tool_defs is None:
+        tool_defs = await agent.get_tool_defs()
+    if agent.context is not None:
+        tool_defs = [*tool_defs, *agent.context.tool_defs()]
+
+    run = _AgentRun(agent, agent_id, tool_defs, queue, observability)
+    run.prompt = await build_prompt(agent, messages, agent_id, queue)
+    if transcript is not None:
+        run.produced = transcript
+
+    if agent.hooks and agent.hooks.on_agent_start is not None:
+        await best_effort(agent.hooks.on_agent_start(), "on_agent_start", agent_id=agent_id)
+    await run.emit(EventType.AGENT_START, {"model": agent.model})
+    log.info(
+        "agent start",
+        event="agent_start",
+        agent_id=agent_id,
+        model=agent.model,
+        max_turns=agent.max_turns,
+    )
+    started = time.perf_counter()
+
+    with agent_span(observability, agent.model, agent_id), _report_cancel(queue, agent_id):
+        await run.run_turns()
+
+    result = await run.result()
+    await _report_done(run, result, elapsed_ms(started))
+    if record_episode and agent.episodic_memory:
+        query = _last_user_text(messages) or run.prompt.query
+        await record_agent_episode(agent.episodic_memory, result, query, queue)
+    return result
+
+
+async def record_agent_episode(  # pylint: disable=too-many-arguments
+    episodic_memory: Any,
+    result: AgentResult,
+    query: str,
+    queue: EventQueue | None = None,
+    *,
+    outcome: str | None = None,
+    score: float | None = None,
+) -> None:
+    """Persist one :class:`~deepcrew.Episode` for a completed agent run."""
+    resolved_score = score if score is not None else result.confidence
+    episode = Episode(
+        query=query,
+        response=result.text,
+        outcome=outcome or _outcome_for(resolved_score),  # type: ignore[arg-type]
+        score=resolved_score,
+        tools_used=sorted({tc["tool"] for tc in result.tool_calls}),
+        agent_id=result.agent_id,
+    )
+    await episodic_memory.record(episode)
+    if queue:
+        data = {"outcome": episode.outcome, "score": episode.score}
+        await queue.put(StreamEvent(EventType.EPISODE_RECORDED, data, result.agent_id))
+
+
+def _outcome_for(score: float | None) -> str:
+    if score is None:
+        return "unknown"
+    return "success" if score >= 0.7 else "partial"
+
+
+async def _report_done(run: _AgentRun, result: AgentResult, duration_ms: float) -> None:
+    usage: dict[str, Any] = {
+        "input_tokens": result.input_tokens,
+        "output_tokens": result.output_tokens,
+    }
+    if result.follow_ups:
+        await run.emit(EventType.FOLLOW_UPS, {"questions": result.follow_ups})
+    await run.emit(EventType.AGENT_DONE, usage)
+    log.info(
+        "agent done",
+        event="agent_done",
+        agent_id=result.agent_id,
+        n_tool_calls=len(result.tool_calls),
+        duration_ms=duration_ms,
+        **usage,
+    )
+
+
+@contextmanager
+def _report_cancel(queue: EventQueue | None, agent_id: str) -> Iterator[None]:
+    """Announce a cancelled run on the event stream, then let cancellation continue."""
+    try:
+        yield
+    except asyncio.CancelledError:
+        log.info("agent cancelled", event="cancelled", agent_id=agent_id)
+        if queue:
+            queue.put_nowait(StreamEvent(EventType.CANCELLED, {}, agent_id))
+        raise
+
+
+def _assistant_message(reply: Reply) -> dict[str, Any]:
+    return {
+        "role": "assistant",
+        "content": reply.text or None,
+        "tool_calls": [
+            {
+                "id": call["id"],
+                "type": "function",
+                "function": {"name": call["name"], "arguments": json.dumps(call["args"])},
+            }
+            for call in reply.tool_calls
+        ],
+    }
+
+
+def _usage_data(model: str, reply: Reply, cost: float | None, latency_ms: float) -> dict[str, Any]:
+    window = get_model_info(model).context_window
+    used = reply.input_tokens + reply.output_tokens
+    return {
+        "model": model,
+        "input_tokens": reply.input_tokens,
+        "output_tokens": reply.output_tokens,
+        "cost_usd": cost,
+        "latency_ms": latency_ms,
+        "ttft_ms": reply.ttft_ms,
+        "context_window": window,
+        "context_used_pct": round(100 * used / window, 2) if window else None,
+    }
+
+
+def _last_user_text(messages: list[dict[str, Any]]) -> str:
+    for message in reversed(messages):
+        if message.get("role") == "user":
+            return extract_text(message.get("content"))
+    return ""

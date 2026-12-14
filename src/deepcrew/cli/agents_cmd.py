@@ -1,14 +1,14 @@
+"""``deepcrew agents list``."""
+
 from __future__ import annotations
+
+import yaml
+
+from .yaml_schema import WorkflowYAML
 
 
 def list_agents(config_path: str) -> None:
     """Load a YAML config file and print a formatted table of agents."""
-    try:
-        import yaml
-    except ImportError as exc:
-        raise ImportError("pyyaml is required. Install with: pip install deepcrew-ai") from exc
-
-    from .yaml_schema import WorkflowYAML
 
     with open(config_path, encoding="utf-8") as f:
         raw = yaml.safe_load(f)
