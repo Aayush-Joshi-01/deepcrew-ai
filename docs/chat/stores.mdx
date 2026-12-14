@@ -1,0 +1,70 @@
+---
+title: "Chat stores"
+description: "SQLite, PostgreSQL, MongoDB, in-memory, or your own database."
+---
+
+A `ChatStore` is where `ChatSession` keeps conversations.
+
+| Store | Constructor | Install | Use for |
+|---|---|---|---|
+| `InMemoryChatStore` | `InMemoryChatStore()` | built in | Tests, throwaway sessions |
+| `SQLiteChatStore` | `SQLiteChatStore("chat.db")` | built in | One machine |
+| `PostgresChatStore` | `PostgresChatStore(dsn)` or `(pool=pool)` | `pip install deepcrew-ai[postgres]` | Production |
+| `MongoChatStore` | `MongoChatStore(url, database_name="deepcrew")` or `(database=db)` | `pip install deepcrew-ai[mongo]` | Production |
+
+Tables, collections and indexes are created on first use.
+
+```python
+import os
+
+from deepcrew import ChatSession, MongoChatStore, PostgresChatStore
+
+postgres = PostgresChatStore(os.environ["DATABASE_URL"])
+mongo = MongoChatStore("mongodb://localhost:27017", database_name="app")
+
+chat = ChatSession(agent, postgres)
+...
+await postgres.aclose()  # closes the pool it created; a pool you passed stays open
+await mongo.aclose()
+```
+
+PostgreSQL uses the tables `deepcrew_conversations` and `deepcrew_messages`; MongoDB uses collections with the same names. Pass exactly one of the connection string or your own pool or database.
+
+## Writing your own
+
+Implement six methods. Return copies, not live objects.
+
+```python
+from deepcrew import ChatMessage, ChatStore, Conversation
+
+
+class MyStore(ChatStore):
+    async def save_conversation(self, conversation: Conversation) -> None:
+        """Insert or replace."""
+
+    async def get_conversation(self, conversation_id: str) -> Conversation | None:
+        """The conversation, or None."""
+
+    async def list_conversations(
+        self, query: str | None = None, limit: int = 50, offset: int = 0
+    ) -> list[Conversation]:
+        """Most recently updated first; query matches titles and message text."""
+
+    async def delete_conversation(self, conversation_id: str) -> None:
+        """Remove the conversation and its messages."""
+
+    async def add_message(self, message: ChatMessage) -> None:
+        """Append one message."""
+
+    async def get_messages(self, conversation_id: str) -> list[ChatMessage]:
+        """Every message of every branch, oldest first."""
+```
+
+## Without a store
+
+If your application already saves messages, skip `ChatSession`:
+
+```python
+result = await run_agent(agent, load_history(user_id))
+save_messages(user_id, result.messages)
+```

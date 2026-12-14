@@ -1,6 +1,6 @@
 ---
 title: "Knowledge"
-description: "Search your documents and cite the passages used."
+description: "Search your own documents and cite the passages: loaders, chunking, embeddings and stores."
 ---
 
 <Prompt description="Implement Knowledge with an AI assistant" actions={["copy", "cursor"]}>
@@ -11,22 +11,89 @@ First confirm the import paths and signatures against the installed package vers
 My use case: [describe what you're building here]
 </Prompt>
 
+`Knowledge` indexes documents and gives the agent a `search_knowledge` tool.
+
 ```python
-from deepcrew import Agent, Knowledge, SQLiteVectorStore
+from deepcrew import Agent, Knowledge, SQLiteVectorStore, run_agent
 
 knowledge = Knowledge(
-    "openai/text-embedding-3-small",       # omit for keyword search, no API calls
+    "openai/text-embedding-3-small",
     store=SQLiteVectorStore("knowledge.db"),
+    chunk_size=1000,
+    chunk_overlap=150,
+    top_k=5,
 )
 await knowledge.add_file("handbook.pdf")
-await knowledge.add_text("Refunds are accepted within 30 days.", "refunds")
+await knowledge.add_text("Refunds are accepted within 30 days.", "refund-policy")
 
-agent = Agent(name="helpdesk", model="openai/gpt-4o-mini", knowledge=knowledge)
+agent = Agent(
+    name="helpdesk",
+    model="openai/gpt-4o-mini",
+    system_prompt="Answer from the documents and cite your sources.",
+    knowledge=knowledge,
+)
+result = await run_agent(agent, [{"role": "user", "content": "Can I get a refund?"}])
 ```
 
-The model gets a `search_knowledge` tool; results are labelled `[source#number]` and each search emits `KNOWLEDGE_RETRIEVED`.
+## Constructor
 
-- Text, Markdown, CSV and HTML work out of the box. PDF and Word need `pip install deepcrew-ai[knowledge]`.
-- Adding the same source again replaces it.
-- The built-in stores compare every passage on each search, which suits thousands of them. Implement `VectorStore` over a vector database for more.
-- If you change the embedding model, add the documents again.
+| Argument | Default | What it does |
+|---|---|---|
+| `embedding_model` | `None` | LiteLLM embedding model. `None` uses keyword scoring with no API calls. |
+| `store` | `InMemoryVectorStore()` | Where passages are kept. |
+| `chunk_size` | `1200` | Most characters per passage. Smaller is more precise, larger keeps more context. |
+| `chunk_overlap` | `200` | Characters repeated between neighbours. Must be smaller than `chunk_size`. |
+| `top_k` | `4` | Passages returned per search. |
+
+## Methods
+
+| Method | What it does |
+|---|---|
+| `await add_text(text, source)` | Index text under a name, replacing that source. Returns the passage count. |
+| `await add_file(path, source="")` | Load and index a file. The source defaults to the file name. |
+| `await remove(source)` | Drop a document. |
+| `await search(query, k=None)` | The best passages, without an agent. |
+| `tool_def()` | The `search_knowledge` tool. |
+
+Each result has `source`, `position`, `text`, `score` and `citation` (`source#position`).
+
+```python
+for hit in await knowledge.search("refund", k=3):
+    print(hit.citation, round(hit.score, 3), hit.text[:60])
+```
+
+## File types
+
+| Type | Loaded as |
+|---|---|
+| `.pdf` | Text of each page (needs the `knowledge` extra) |
+| `.docx` | Paragraph text (needs the `knowledge` extra) |
+| `.csv` | One paragraph per row, values labelled by column |
+| `.html`, `.htm` | Visible text, scripts and styles removed |
+| anything else | UTF-8 text |
+
+```bash
+pip install deepcrew-ai[knowledge]
+```
+
+Scanned PDFs without a text layer give no text. `load_text(path)` and `split_text(text, size, overlap)` are available on their own from `deepcrew.knowledge`.
+
+## Keyword or embeddings
+
+| | Keyword (no model) | Embeddings |
+|---|---|---|
+| Cost | Free | Per indexed passage and per query |
+| Matches | Shared words, rarer words weigh more | Meaning, including synonyms |
+| Good for | Names, codes, exact terms | Natural questions |
+
+If you change the embedding model, add the documents again; a mismatch raises `KnowledgeError`.
+
+## Stores
+
+`InMemoryVectorStore` lasts as long as the process. `SQLiteVectorStore(path)` persists. Both compare every passage on each search, which suits thousands of passages. For more, implement `VectorStore` over a vector database: `replace(source, chunks)`, `delete(source)` and `all_chunks()`. A `Chunk` (from `deepcrew.knowledge`) has `source`, `position`, `text` and `embedding`.
+
+## Events
+
+`KNOWLEDGE_RETRIEVED` carries `query` and `sources`, the citations returned.
+
+<Note>Passages are given to the model as reference material, not instructions. Still treat documents from untrusted people with care.</Note>

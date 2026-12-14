@@ -1,6 +1,6 @@
 ---
 title: "Artifacts"
-description: "Versioned documents an agent writes and revises."
+description: "Versioned documents the agent writes: the tools, events, stores and rendering."
 ---
 
 <Prompt description="Implement Artifacts with an AI assistant" actions={["copy", "cursor"]}>
@@ -11,17 +11,73 @@ First confirm the import paths and signatures against the installed package vers
 My use case: [describe what you're building here]
 </Prompt>
 
+Artifacts are documents the user keeps: code, reports, web pages. Every change is a new version.
+
 ```python
-from deepcrew import Agent, FileArtifactStore
+from deepcrew import Agent, FileArtifactStore, run_agent
 
 store = FileArtifactStore("artifacts")
 agent = Agent(name="writer", model="openai/gpt-4o", artifacts=store)
+
+await run_agent(agent, [{"role": "user", "content": "Write a README for a CSV tool."}])
+
+for artifact in await store.list_artifacts():
+    print(artifact.id, artifact.version, artifact.title)
 ```
 
-The model gets `create_artifact`, `update_artifact` (replaces text that occurs exactly once) and `read_artifact`. Every version is kept.
+## Tools the model receives
 
-Render documents from the `ARTIFACT_CREATED` and `ARTIFACT_UPDATED` events, which carry `artifact_id`, `version`, `title`, `kind`, `language` and `content`.
+| Tool | Arguments | Effect |
+|---|---|---|
+| `create_artifact` | `artifact_id`, `content`, `title`, `kind`, `language` | Write a document. Reusing an id adds a version. |
+| `update_artifact` | `artifact_id`, `old_text`, `new_text` | Replace text that occurs exactly once. |
+| `read_artifact` | `artifact_id`, `version` | Read the latest, or an earlier version. |
 
-Ids are lowercase letters, digits, `-`, `_` and `.`. `ChatSession` gives each conversation its own set through `store.scoped(conversation_id)`.
+`kind` is `text`, `markdown`, `code`, `html` or `svg`.
 
-<Warning>Artifact content is model output. Sanitise or sandbox HTML and SVG before showing it in a browser.</Warning>
+## `Artifact`
+
+`id`, `content`, `title`, `kind`, `language`, `version` (from 1), `created_at`.
+
+Ids are up to 64 lowercase letters, digits, `-`, `_` and `.`, starting with a letter or digit. This keeps them safe as file names.
+
+## Rendering in a UI
+
+```python
+from deepcrew import EventType
+
+async for event in chat.stream(conversation.id, "Make a landing page"):
+    if event.event in (EventType.ARTIFACT_CREATED, EventType.ARTIFACT_UPDATED):
+        show_panel(event.data["artifact_id"], event.data["kind"], event.data["content"])
+    elif event.event is EventType.TOOL_ARGS_DELTA:
+        stream_preview(event.data["tool_call_id"], event.data["chunk"])
+```
+
+The events carry `artifact_id`, `version`, `title`, `kind`, `language`, `content`, `tool` and `tool_call_id`. `TOOL_ARGS_DELTA` gives the JSON arguments as they are generated, for a live preview.
+
+<Warning>Content is model output. Sanitise it, or render HTML and SVG in a sandboxed frame.</Warning>
+
+## Stores
+
+| Store | Keeps |
+|---|---|
+| `InMemoryArtifactStore()` | For the life of the process |
+| `FileArtifactStore(root)` | One folder per artifact, one JSON file per version |
+
+| Method | What it does |
+|---|---|
+| `await save(artifact_id, content, title="", kind="", language="")` | Add a version. Empty fields carry over. |
+| `await replace(artifact_id, old, new)` | Add a version with one replacement. |
+| `await get(artifact_id, version=None)` | A version, or the latest. |
+| `await versions(artifact_id)` | All versions, oldest first. |
+| `await list_artifacts()` | Latest of each. |
+| `scoped(namespace)` | A separate set, for instance per user. |
+
+For your own storage subclass `ArtifactStore` and implement `put`, `get`, `list_artifacts` and `scoped`.
+
+With [`ChatSession`](/chat/sessions), each conversation gets `store.scoped(conversation_id)`:
+
+```python
+mine = store.scoped(conversation.id)
+print(await mine.list_artifacts())
+```

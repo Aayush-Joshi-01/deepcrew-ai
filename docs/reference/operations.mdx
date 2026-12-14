@@ -1,0 +1,215 @@
+---
+title: "Operations and errors"
+description: "Signatures and docstrings for operations and errors."
+---
+
+## LoggingConfig
+
+```python
+class LoggingConfig(level: int | str = 20, profile: Profile | None = None, format: Literal['text', 'json'] = 'text', color: bool | None = None, timestamps: bool = True, stream: TextIO | None = None, logger_name: str = 'deepcrew', propagate: bool = False) -> None
+```
+
+```text
+Full configuration for deepcrew-ai's logging layer.
+
+Every field is individually overridable. A ``profile`` only presets the
+four rendering knobs (level / format / color / timestamps); explicit fields
+and ``DEEPCREW_LOG*`` env vars win over it, in that order (env is highest so
+deployment always has the last word).
+```
+
+## configure_logging
+
+```python
+configure_logging(profile_or_config: str | LoggingConfig | None = 'dev', /, **overrides: Any) -> logging.Logger
+```
+
+```text
+Turn deepcrew-ai's logging on and return the configured ``deepcrew`` logger.
+
+``configure_logging()``                -> the ``dev`` profile
+``configure_logging("prod")``          -> a named profile
+``configure_logging(level="DEBUG", format="json")``  -> ad-hoc knobs
+``configure_logging(LoggingConfig(...))``            -> full control
+
+Idempotent: calling it again replaces the single managed handler rather than
+stacking. ``DEEPCREW_LOG*`` env vars always override the arguments.
+```
+
+## get_logger
+
+```python
+get_logger(name: str) -> StructuredAdapter
+```
+
+```text
+Return a structured logger namespaced under ``deepcrew.<name>``.
+
+Safe to call at import time. Use it in your own tools, memory providers,
+verifiers and app glue so a single :func:`configure_logging` call styles
+library and application logs identically::
+
+    from deepcrew import get_logger
+    log = get_logger("myapp.tools.pricing")
+    log.info("price lookup", sku=sku, region=region, duration_ms=12.4)
+```
+
+## ObservabilityConfig
+
+```python
+class ObservabilityConfig(otel_endpoint: str | None = None, service_name: str = 'deepcrew', enabled: bool = True, export_format: Literal['grpc', 'http'] = 'grpc') -> None
+```
+
+```text
+OpenTelemetry configuration for deepcrew-ai.
+```
+
+## create_stream_router
+
+```python
+create_stream_router(target: Agent | Orchestrator | WorkflowBuilder, *, path: str = '/chat', policy: StreamPolicy | None = None, allow_policy_override: bool = False) -> APIRouter
+```
+
+```text
+Build a FastAPI router exposing ``target`` as an SSE streaming chat
+endpoint (``POST {path}``) plus a non-streaming ``POST {path}/complete``.
+
+``target`` may be a bare :class:`~deepcrew.Agent`,
+:class:`~deepcrew.Orchestrator`, or :class:`~deepcrew.WorkflowBuilder`.
+``WorkflowBuilder`` does not accept multimodal attachments; sending
+``images``/``pdfs`` to a workflow endpoint returns ``422``. ``images`` and
+``pdfs`` take ``http(s)`` or ``data:`` URLs only; anything else is ``422``.
+
+Parameters
+----------
+path:
+    Route path for the streaming endpoint. The non-streaming endpoint is
+    ``f"{path}/complete"``.
+policy:
+    Default :class:`~deepcrew.StreamPolicy` applied to the stream.
+    Defaults to :meth:`StreamPolicy.chat`.
+allow_policy_override:
+    If True, the request body's ``policy`` field (one of ``"chat"``,
+    ``"standard"``, ``"verbose"``) overrides the default per-request.
+```
+
+## DeepCrewError
+
+```text
+Base exception for all deepcrew errors.
+```
+
+## MaxTurnsError
+
+```text
+Raised when an agent exceeds its max_turns limit without finishing.
+```
+
+## GuardrailError
+
+```python
+class GuardrailError(guardrail: str, feedback: str, stage: str) -> None
+```
+
+```text
+Input or output broke a guardrail.
+```
+
+## OutputParseError
+
+```python
+class OutputParseError(message: str, raw_text: str = '') -> None
+```
+
+```text
+Raised when an agent's ``response_model`` output could not be parsed
+into the target schema, even after one automatic repair attempt.
+```
+
+## ChatError
+
+```text
+An invalid chat operation.
+```
+
+## ConversationNotFoundError
+
+```text
+The requested conversation does not exist.
+```
+
+## ArtifactError
+
+```text
+An invalid artifact id or change.
+```
+
+## CheckpointError
+
+```text
+A run could not be checkpointed, resumed or forked.
+```
+
+## SandboxError
+
+```text
+A sandbox could not be created, or an operation in it was refused.
+```
+
+## KnowledgeError
+
+```text
+A document could not be read or searched.
+```
+
+## ContentError
+
+```text
+Raised for invalid, unreadable, oversized, or unsupported multimodal content.
+```
+
+## ToolError
+
+```text
+Raised when a tool call fails or a tool is not found.
+```
+
+## MCPError
+
+```text
+Raised when an MCP server operation fails.
+```
+
+## SkillError
+
+```text
+Raised when a skill's execution fails.
+```
+
+## RouterError
+
+```text
+Raised when the orchestrator router fails to parse a routing decision.
+```
+
+## WorkflowError
+
+```text
+Raised for invalid workflow configurations (e.g. cycles in the DAG).
+```
+
+## LoopConvergedError
+
+```python
+class LoopConvergedError(message: str, result: Any = None) -> None
+```
+
+```text
+Raised when a loop's stop_condition returns True (successful early exit).
+```
+
+## DeepCrewMemoryError
+
+```text
+Raised when a memory provider operation fails.
+```

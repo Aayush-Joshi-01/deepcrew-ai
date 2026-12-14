@@ -90,7 +90,7 @@ jobs:
           node-version: "22"
       - name: Install dependencies
         run: |
-          pip install -e .
+          pip install -e .[fastapi]
           npm i -g mint
       - name: API reference and changelog are current
         run: python .github/scripts/gen_docs_reference.py --check

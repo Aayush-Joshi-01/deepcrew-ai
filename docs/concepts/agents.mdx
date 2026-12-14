@@ -1,37 +1,122 @@
 ---
 title: "Agents"
-description: "A model, its instructions, and the abilities you switch on."
+description: "Every Agent attribute, what it does and when to use it."
 ---
 
-An `Agent` holds configuration. `run_agent` runs its loop: the model replies, requested tools run in parallel, and the loop repeats until the model answers.
+An `Agent` is a plain dataclass that holds configuration: which model to call, its instructions, and the abilities you switch on. It does nothing by itself. [`run_agent`](/concepts/running-agents), `ChatSession`, `Orchestrator` and `WorkflowBuilder` run it.
 
 ```python
-from deepcrew import Agent, run_agent
+import asyncio
 
-agent = Agent(
-    name="researcher",
-    model="anthropic/claude-sonnet-4-5",
-    system_prompt="You answer with short, sourced facts.",
-    max_turns=8,
-)
-result = await run_agent(agent, [{"role": "user", "content": "Why is the sky blue?"}])
-print(result.text, result.input_tokens, result.cost_usd)
+from deepcrew import Agent, run_agent, tool
+
+
+@tool
+def order_status(order_id: str) -> str:
+    """Look up an order.
+
+    Args:
+        order_id: The order number, for example A-1001.
+    """
+    return f"{order_id}: shipped"
+
+
+async def main() -> None:
+    agent = Agent(
+        name="support",
+        model="openai/gpt-4o-mini",
+        system_prompt="You help customers with their orders. Be brief.",
+        tools=[order_status],
+        temperature=0.2,
+        max_turns=6,
+    )
+    result = await run_agent(agent, [{"role": "user", "content": "Where is A-1001?"}])
+    print(result.text)
+
+
+asyncio.run(main())
 ```
 
-`model` is any LiteLLM model string. `AgentResult.messages` holds the run's transcript, ready to append to your history.
+## Identity and model
+
+| Attribute | Type | Default | What it does |
+|---|---|---|---|
+| `name` | `str` | required | Identifies the agent in events (`agent_id`), logs, results and orchestration. Use unique names when several agents work together. |
+| `model` | `str` | required | A LiteLLM model string such as `openai/gpt-4o`, `anthropic/claude-sonnet-4-5`, `gemini/gemini-2.5-flash` or `ollama/llama3.2`. |
+| `system_prompt` | `str` | `""` | The agent's instructions, sent as the first system message. The `Orchestrator` router also reads its first 120 characters to decide what the agent is for. |
+
+## Generation settings
+
+| Attribute | Type | Default | What it does |
+|---|---|---|---|
+| `temperature` | `float \| None` | `None` | Sampling temperature. `None` leaves the provider default. |
+| `max_tokens` | `int \| None` | `None` | Cap on output tokens per model call. |
+| `extra_params` | `dict` | `{}` | Passed unchanged to `litellm.acompletion`, for provider options such as `top_p`, `reasoning_effort`, `api_base` or `timeout`. These override the arguments deepcrew builds. |
+
+```python
+agent = Agent(
+    name="local",
+    model="ollama/llama3.2",
+    extra_params={"api_base": "http://localhost:11434", "top_p": 0.9},
+)
+```
+
+Parameters a model does not support are dropped rather than rejected (`litellm.drop_params` is on).
+
+## Loop limits
+
+| Attribute | Type | Default | What it does |
+|---|---|---|---|
+| `max_turns` | `int` | `10` | Most model calls in one run. Reaching it without a final answer raises `MaxTurnsError`. |
+| `max_identical_tool_calls` | `int \| None` | `None` | Loop guard. A tool call with the same name and arguments beyond this count is refused, and the model is told why. |
+
+## Tools
+
+| Attribute | Type | What it does |
+|---|---|---|
+| `tools` | `list[Callable]` | Python functions, sync or async. See [Custom tools](/tools/overview). |
+| `mcps` | `list[MCPClient]` | [MCP servers](/tools/mcp) whose tools the agent can call. Connect them first. |
+| `skills` | `list[Skill]` | Reusable multi-step capabilities exposed as tools. See [Skills](/tools/skills). |
+| `hooks` | `AgentHooks \| None` | Approve or deny tool calls and observe the run. See [Hooks](/concepts/hooks). |
 
 ## Optional abilities
 
-Each is off until you set it.
+Each is off until set.
 
-| Field | Gives the agent |
-|---|---|
-| `tools`, `mcps`, `skills` | [Tools](/tools/overview) it can call |
-| `context` | [Context compaction](/chat/context-compaction) |
-| `artifacts` | [Versioned documents](/chat/artifacts) |
-| `code_execution` | [A sandbox](/code-execution/overview) |
-| `knowledge` | [Document search with citations](/concepts/knowledge) |
-| `planning` | [A visible to-do list](/concepts/planning) |
-| `guardrails` | [Checks on input and output](/concepts/guardrails) |
-| `response_model` | [Structured output](/concepts/structured-output) |
-| `hooks` | [Tool approval](/concepts/hooks) |
+| Attribute | Type | What it adds |
+|---|---|---|
+| `context` | `ContextManager` | [Compaction](/chat/context-compaction) before the history outgrows the model's window |
+| `artifacts` | `ArtifactStore` | Tools to create, edit and read [versioned documents](/chat/artifacts) |
+| `code_execution` | `CodeExecutionConfig` | A [sandbox](/code-execution/overview) to run code and manage files |
+| `knowledge` | `Knowledge` | A `search_knowledge` tool over [your documents](/concepts/knowledge) |
+| `planning` | `PlanningConfig` | An `update_plan` [to-do list](/concepts/planning) |
+| `guardrails` | `Guardrails` | [Checks](/concepts/guardrails) on the request and the answer |
+| `response_model` | `type[BaseModel]` | [Validated structured output](/concepts/structured-output) |
+| `follow_up_questions` | `int` | Up to this many suggested next questions, from the same model call. Ignored with `response_model`. |
+
+## Memory
+
+| Attribute | Type | What it adds |
+|---|---|---|
+| `memory` | `MemoryProvider` | [Key/value memory](/chat/memory) searched before each run |
+| `episodic_memory` | `EpisodicMemory` | [A log of past runs](/chat/episodic-memory), recalled and recorded automatically |
+| `procedural_memory` | `ProceduralMemory` | [A playbook of strategies](/chat/procedural-memory) read before each run |
+| `procedural_task_tag` | `str \| None` | Which playbook to read. Defaults to `name`. |
+
+## Reliability and refinement
+
+| Attribute | Type | What it adds |
+|---|---|---|
+| `retry_policy` | `RetryPolicy` | [Retries with backoff](/operations/retry) |
+| `fallback_chain` | `FallbackChain` | Other models to try when the first one fails |
+| `loop_config` | `LoopConfig` | [An outer loop](/multi-agent/looping) that grades and refines the answer |
+
+## Method
+
+`await agent.get_tool_defs()` returns the `ToolDef` list built from `mcps`, `tools` and `skills`, in that order. You can pass an edited list to `run_agent(..., tool_defs=...)` to add or remove tools for one run. Tools from `context`, `artifacts`, `planning`, `knowledge` and `code_execution` are added by the run itself.
+
+```python
+defs = await agent.get_tool_defs()
+safe = [d for d in defs if d.name != "delete_file"]
+await run_agent(agent, messages, tool_defs=safe)
+```

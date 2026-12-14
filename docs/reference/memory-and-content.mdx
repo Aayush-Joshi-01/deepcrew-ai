@@ -1,0 +1,284 @@
+---
+title: "Memory and message content"
+description: "Signatures and docstrings for memory and message content."
+---
+
+## MemoryProvider
+
+```python
+class MemoryProvider()
+```
+
+```text
+Abstract base for pluggable short-term and long-term memory stores.
+```
+
+```python
+async def store(self, key: str, value: str) -> None
+async def retrieve(self, key: str) -> str | None
+async def search(self, query: str, top_k: int = 5) -> list[tuple[str, str]]
+async def clear(self) -> None
+```
+
+## InMemoryProvider
+
+```python
+class InMemoryProvider() -> None
+```
+
+```text
+Simple in-process dict-based memory store (short-term, non-persistent).
+```
+
+```python
+async def store(self, key: str, value: str) -> None
+async def retrieve(self, key: str) -> str | None
+async def search(self, query: str, top_k: int = 5) -> list[tuple[str, str]]
+async def clear(self) -> None
+```
+
+## FileMemoryProvider
+
+```python
+class FileMemoryProvider(path: str | Path) -> None
+```
+
+```text
+JSON-file-backed persistent memory store.
+```
+
+```python
+async def store(self, key: str, value: str) -> None
+async def retrieve(self, key: str) -> str | None
+async def search(self, query: str, top_k: int = 5) -> list[tuple[str, str]]
+async def clear(self) -> None
+```
+
+## RedisMemoryProvider
+
+```python
+class RedisMemoryProvider(url: str = 'redis://localhost:6379/0', *, prefix: str = 'deepcrew:', client: Any | None = None) -> None
+```
+
+```text
+Persistent memory store backed by Redis.
+
+Mirrors :class:`~deepcrew.memory.inmemory.InMemoryProvider`'s ``search``
+semantics exactly: case-insensitive substring match on key or value,
+sorted by key, truncated to ``top_k``.
+```
+
+```python
+async def store(self, key: str, value: str) -> None
+async def retrieve(self, key: str) -> str | None
+async def search(self, query: str, top_k: int = 5) -> list[tuple[str, str]]
+async def clear(self) -> None
+async def aclose(self) -> None
+```
+
+## EpisodicMemory
+
+```python
+class EpisodicMemory(backend: MemoryProvider, *, namespace: str = 'default', max_episodes: int = 100, recall_k: int = 3, reflect_model: str | None = None) -> None
+```
+
+```text
+A ring buffer of :class:`Episode` records with similarity + recency recall.
+
+Parameters
+----------
+backend:
+    Any :class:`MemoryProvider` used as the flat key/value store.
+namespace:
+    Isolates one episodic log from another in a shared backend.
+max_episodes:
+    Ring-buffer capacity. The oldest episode is overwritten once full.
+recall_k:
+    Default number of episodes :meth:`recall` returns.
+reflect_model:
+    Optional LiteLLM model string. When set, :meth:`record` asks it for a
+    one-sentence lesson and stores it on ``episode.reflection``. Off by
+    default — no extra LLM call unless you opt in.
+```
+
+```python
+async def load(self) -> list[Episode]
+async def record(self, episode: Episode) -> Episode
+async def recall(self, query: str, *, top_k: int | None = None) -> list[Episode]
+def render(self, episodes: list[Episode]) -> str
+async def reflect(self, episode: Episode) -> str | None
+async def clear(self) -> None
+```
+
+## Episode
+
+```python
+class Episode(query: str, response: str, outcome: Outcome = 'unknown', score: float | None = None, tools_used: list[str] = <factory>, reflection: str | None = None, tags: list[str] = <factory>, timestamp: str = '', agent_id: str = '') -> None
+```
+
+```text
+A single recorded run.
+```
+
+## ProceduralMemory
+
+```python
+class ProceduralMemory(backend: MemoryProvider, max_entries: int = 30, *, reflect_model: str | None = None) -> None
+```
+
+```text
+An ACE-inspired, opt-in evolving playbook of durable strategies, built on
+top of any :class:`MemoryProvider` as its backing store.
+
+Unlike the raw key/value ``MemoryProvider`` it wraps, ``ProceduralMemory``
+imposes structure: each entry is a "helpful" or "harmful" bullet with a
+usage count and last-seen score. Curation is always incremental — new
+insights are merged into existing entries (bumping their usage/score) or
+appended, and the playbook is pruned to ``max_entries`` by usefulness —
+never rewritten wholesale. That incremental discipline is what avoids the
+"context collapse" failure mode of naive full-context-rewrite approaches.
+```
+
+```python
+async def load(self, task_tag: str) -> list[PlaybookEntry]
+def render(self, entries: list[PlaybookEntry]) -> str
+async def curate(self, task_tag: str, feedback: VerifierFeedback, trajectory: list[AgentResult]) -> int
+```
+
+## PlaybookEntry
+
+```python
+class PlaybookEntry(content: str, kind: Literal['helpful', 'harmful'], uses: int = 0, last_score: float | None = None) -> None
+```
+
+```text
+A single distilled strategy in a :class:`ProceduralMemory` playbook.
+```
+
+## image
+
+```python
+image(source: str | Path | bytes, *, detail: str | None = None, mime: str | None = None) -> ImagePart
+```
+
+```text
+Build an :class:`ImagePart` from a URL, a local file path, or raw bytes.
+
+A string starting with ``http://``, ``https://``, or ``data:`` is passed
+through untouched. Anything else is read from disk (or used directly, for
+``bytes``), sniffed for its image type by magic bytes, size-checked
+against :data:`MAX_IMAGE_BYTES`, and base64-encoded as a ``data:`` URI.
+
+Raises :class:`ContentError` if the file is missing, too large, or not a
+recognizable image type (unless ``mime=`` is given explicitly).
+```
+
+## pdf
+
+```python
+pdf(source: str | Path | bytes, *, filename: str | None = None) -> DocumentPart
+```
+
+```text
+Build a :class:`DocumentPart` from a URL, a local PDF file path, or raw bytes.
+
+A string starting with ``http://``, ``https://``, or ``data:`` is passed
+through untouched. Anything else is read from disk (or used directly, for
+``bytes``), validated as a PDF (``%PDF`` header), size-checked against
+:data:`MAX_PDF_BYTES`, and base64-encoded as a ``data:`` URI.
+
+File/document content blocks are supported by OpenAI, Anthropic, and
+Gemini through LiteLLM. Sending a PDF to a provider without file support
+raises an error from the underlying API — this function does not attempt
+to detect provider support ahead of time.
+
+Raises :class:`ContentError` if the file is missing, too large, or not a
+valid PDF (unless the source is already a URL/data URI).
+```
+
+## user_message
+
+```python
+user_message(*parts: str | ContentPart) -> dict
+```
+
+```text
+Build an OpenAI-format user message from a mix of plain strings and
+content parts (:func:`image`, :func:`pdf`, or a bare :class:`TextPart`).
+
+A single plain string produces a plain string ``content`` field; any
+attachment forces the OpenAI multi-part ``content`` list format.
+```
+
+## extract_text
+
+```python
+extract_text(content: object) -> str
+```
+
+```text
+Return the plain-text portion of a message ``content`` value.
+
+Handles the three shapes that appear in deepcrew message histories: a
+plain string (returned as-is), a list of content blocks (text blocks are
+joined with newlines), or ``None``/anything else (returns ``""``).
+```
+
+## describe_attachments
+
+```python
+describe_attachments(content_or_parts: str | list[Any] | None) -> str
+```
+
+```text
+Return a short human-readable summary of attachments, e.g.
+``"[attachments: 2 images, 1 document]"``, or ``""`` if there are none.
+
+Accepts either a message ``content`` value (str/list-of-blocks) or a list
+of :class:`ContentPart` objects.
+```
+
+## TextPart
+
+```python
+class TextPart(text: str) -> None
+```
+
+```text
+Plain text content block.
+```
+
+```python
+def to_block(self) -> dict
+```
+
+## ImagePart
+
+```python
+class ImagePart(url: str, detail: str | None = None) -> None
+```
+
+```text
+An image attached as an OpenAI-style ``image_url`` content block.
+```
+
+```python
+def to_block(self) -> dict
+```
+
+## DocumentPart
+
+```python
+class DocumentPart(data_url: str, filename: str = 'document.pdf') -> None
+```
+
+```text
+A PDF document attached as a ``file`` content block.
+
+Supported by OpenAI, Anthropic, and Gemini via LiteLLM. Providers without
+file-input support will reject the request with an API error.
+```
+
+```python
+def to_block(self) -> dict
+```

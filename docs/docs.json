@@ -29,19 +29,22 @@
             "group": "Core concepts",
             "pages": [
               "concepts/agents",
+              "concepts/running-agents",
               "concepts/models",
               "concepts/structured-output",
               "concepts/multimodal",
               "concepts/hooks",
               "concepts/guardrails",
               "concepts/planning",
-              "concepts/knowledge"
+              "concepts/knowledge",
+              "concepts/errors"
             ]
           },
           {
             "group": "Chat and context",
             "pages": [
               "chat/sessions",
+              "chat/stores",
               "chat/context-compaction",
               "chat/artifacts",
               "chat/memory",
@@ -53,7 +56,8 @@
           {
             "group": "Code execution",
             "pages": [
-              "code-execution/overview"
+              "code-execution/overview",
+              "code-execution/sandboxes"
             ]
           },
           {
@@ -119,7 +123,9 @@
               "reference/models",
               "reference/artifacts-and-checkpoints",
               "reference/code-execution",
-              "reference/guardrails-and-knowledge"
+              "reference/guardrails-and-knowledge",
+              "reference/memory-and-content",
+              "reference/operations"
             ]
           }
         ]

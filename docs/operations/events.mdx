@@ -1,6 +1,6 @@
 ---
 title: "Events and telemetry"
-description: "Stream what a run is doing and total its usage."
+description: "Every stream event and its data, how to consume them, and usage totals."
 ---
 
 <Prompt description="Implement Events and telemetry with an AI assistant" actions={["copy", "cursor"]}>
@@ -11,27 +11,100 @@ First confirm the import paths and signatures against the installed package vers
 My use case: [describe what you're building here]
 </Prompt>
 
-Pass a queue to `run_agent`, or use the `stream` method of `ChatSession`, `Orchestrator` or `WorkflowBuilder`.
+A `StreamEvent` has `event` (an `EventType`), `data` (a dict) and `agent_id`.
+
+```python
+async for event in chat.stream(conversation.id, "Hello"):
+    print(event.event.value, event.agent_id, event.data)
+```
+
+`ChatSession`, `Orchestrator` and `WorkflowBuilder` give you a stream. With `run_agent`, pass a [queue](/concepts/running-agents). `event.to_sse()` encodes a Server-Sent Event and `event.to_dict()` a flat dict.
+
+## Text and reasoning
+
+| Event | Data |
+|---|---|
+| `TEXT_DELTA` | `chunk` |
+| `THINKING_DELTA` | `chunk`, for models that expose reasoning |
+| `FOLLOW_UPS` | `questions` |
+
+## Run lifecycle
+
+| Event | Data |
+|---|---|
+| `AGENT_START` | `model` |
+| `AGENT_DONE` | `input_tokens`, `output_tokens` |
+| `STEP_START`, `STEP_DONE` | `node` (workflows) |
+| `DONE` | `final_text`; from chat also `conversation_id`, `message_id`, `title`, `follow_ups` |
+| `ERROR` | `message` |
+| `CANCELLED` | none |
+
+## Tools
+
+| Event | Data |
+|---|---|
+| `TOOL_ARGS_DELTA` | `tool_call_id`, `tool`, `chunk` of the JSON arguments |
+| `TOOL_CALL` | `tool_call_id`, `tool`, `args` |
+| `TOOL_PROGRESS` | `tool`, `tool_call_id`, plus what the tool emitted |
+| `TOOL_RESULT` | `tool_call_id`, `tool`, `result`, `is_error`, `duration_ms` |
+| `TOOL_DENIED` | `tool_call_id`, `tool`, `reason` for a repeated call |
+
+## Usage
+
+`USAGE`, one per model call: `model`, `input_tokens`, `output_tokens`, `cost_usd`, `latency_ms`, `ttft_ms` (time to first token), `context_window`, `context_used_pct`.
+
+## Features
+
+| Event | Data |
+|---|---|
+| `ARTIFACT_CREATED`, `ARTIFACT_UPDATED` | `artifact_id`, `version`, `title`, `kind`, `language`, `content` |
+| `SANDBOX_START`, `SANDBOX_OUTPUT`, `SANDBOX_EXIT` | `sandbox`, `command`; `stream`, `chunk`; `exit_code`, `timed_out`, `duration_ms` |
+| `PLAN_UPDATED` | `steps` |
+| `KNOWLEDGE_RETRIEVED` | `query`, `sources` |
+| `GUARDRAIL_FAILED` | `stage`, `guardrail`, `feedback`, `will_retry` |
+| `COMPACTION_START` | `tokens`, `budget` |
+| `COMPACTION_DONE` | `tokens_before`, `tokens_after`, `strategies` |
+| `CHECKPOINT_SAVED` | `run_id`, `checkpoint_id`, `step`, `status` |
+| `MEMORY_RETRIEVE`, `MEMORY_STORE` | `count`; `key` |
+| `EPISODE_RECALLED`, `EPISODE_RECORDED` | `count`; `outcome`, `score` |
+
+## Multi-agent and reliability
+
+| Event | Data |
+|---|---|
+| `SPAWN_AGENT` | `task`, `requested_tools`, `depth` |
+| `APEX_START`, `APEX_DONE` | `agents`; `confidence` |
+| `LOOP_ITERATION` | `iteration`, `converged`, `early_stop` |
+| `VERIFIER_SCORED` | `iteration`, `score`, `issues` |
+| `BRANCH_SELECTED` | `branch_count`, `winning_index`, `winning_score` |
+| `PLAYBOOK_UPDATED`, `SKILL_EXTRACTED` | `task_tag`, `entry_count`; `skill_name`, `score` |
+| `RETRY_ATTEMPT` | `attempt`, `model`, `delay` |
+| `FALLBACK_TRIGGERED` | `from_model`, `to_model` |
+
+Ignore events you do not recognise: new ones may be added.
+
+## RunTelemetry
+
+Totals usage, cost and tool timings from a stream.
 
 ```python
 from deepcrew import RunTelemetry
 
 telemetry = RunTelemetry()
-async for event in telemetry.wrap(chat.stream(conversation.id, "Hello")):
-    print(event.event.value, event.data)
+async for event in telemetry.wrap(orchestrator.stream("Compare REST and gRPC")):
+    handle(event)
 
-print(telemetry.summary())  # tokens, cost and tool timings
+print(telemetry.summary())
+for call in telemetry.tool_calls:
+    print(call.tool, call.status, call.duration_ms)
 ```
 
-| Event | Meaning |
+| Member | Meaning |
 |---|---|
-| `TEXT_DELTA`, `THINKING_DELTA` | Reply and reasoning text |
-| `TOOL_CALL`, `TOOL_ARGS_DELTA`, `TOOL_PROGRESS`, `TOOL_RESULT`, `TOOL_DENIED` | Tool activity |
-| `USAGE` | Tokens, cost, latency, time to first token, context used |
-| `ARTIFACT_CREATED`, `ARTIFACT_UPDATED` | Documents |
-| `SANDBOX_START`, `SANDBOX_OUTPUT`, `SANDBOX_EXIT` | Code execution |
-| `PLAN_UPDATED`, `KNOWLEDGE_RETRIEVED`, `GUARDRAIL_FAILED` | Planning, search, checks |
-| `COMPACTION_START`, `COMPACTION_DONE`, `CHECKPOINT_SAVED` | Housekeeping |
-| `CANCELLED`, `ERROR`, `DONE` | How it ended |
+| `observe(event)` | Add one event yourself. |
+| `wrap(stream)` | Observe while passing events through. |
+| `llm_calls`, `tool_calls` | Each call with agent, model or tool, timings and cost. |
+| `input_tokens`, `output_tokens`, `cost_usd` | Totals; cost is `None` if any price is unknown. |
+| `summary()`, `to_dict()` | JSON-friendly. |
 
-[StreamPolicy](/operations/streampolicy) limits which of these a consumer sees. Closing a stream cancels the run.
+Reuse one instance across turns for conversation totals. Wrap **before** filtering with a `StreamPolicy`, or usage events are gone.

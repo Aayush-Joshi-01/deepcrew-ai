@@ -1,6 +1,6 @@
 ---
 title: "Custom tools"
-description: "Turn Python functions into tools a model can call."
+description: "Turn Python functions into tools: schemas, docstrings, progress events, errors and limits."
 ---
 
 <Prompt description="Implement Custom tools with an AI assistant" actions={["copy", "cursor"]}>
@@ -11,24 +11,114 @@ First confirm the import paths and signatures against the installed package vers
 My use case: [describe what you're building here]
 </Prompt>
 
-Decorate a function with `@tool`. Its type hints become the parameter schema and its docstring the description. Sync and async functions both work.
+A tool is a Python function the model may call. Pass it in `Agent(tools=[...])`. Sync and async functions both work, decorated or not.
 
 ```python
-from deepcrew import Agent, get_tool_context, tool
+from typing import Literal
+
+from deepcrew import Agent, tool
+
+
+@tool(name="search_products", description="Search the product catalogue.")
+async def search(
+    query: str,
+    category: Literal["books", "games"] = "books",
+    limit: int = 5,
+    tags: list[str] | None = None,
+) -> list[dict]:
+    """
+    Args:
+        query: Words to look for.
+        category: Which shelf to search.
+        limit: Most results to return.
+        tags: Only items carrying all of these tags.
+    """
+    return [{"title": "Example", "category": category}]
+
+
+agent = Agent(name="shop", model="openai/gpt-4o-mini", tools=[search])
+```
+
+## The `@tool` decorator
+
+| Argument | Default | What it does |
+|---|---|---|
+| `name` | function name | Name the model sees. |
+| `description` | first docstring line | What the tool is for. Write it for the model: say when to use it. |
+
+## How the schema is built
+
+Type hints become JSON Schema. A parameter without a default is required.
+
+| Python hint | Schema |
+|---|---|
+| `str`, `int`, `float`, `bool` | `string`, `integer`, `number`, `boolean` |
+| `list[X]` | array of X |
+| `dict[str, X]` | object with values of X |
+| `Literal["a", "b"]` | enum |
+| `X \| None`, `Optional[X]` | X or null |
+| `int \| str` | `anyOf` |
+| `Any` | no restriction |
+| anything else, or no hint | `string` |
+
+Parameter descriptions come from Google-style `name: text` lines indented in the docstring, as above.
+
+## Return values
+
+A string is passed to the model as it is. Anything else is converted with `json.dumps`, using `str()` for values JSON cannot express.
+
+## Errors
+
+An exception becomes the message `Error executing tool 'name': ...`, sent back to the model. The `TOOL_RESULT` event carries `is_error=True`. The run continues.
+
+## Reporting progress
+
+A running tool can emit events without changing its signature:
+
+```python
+from deepcrew import get_tool_context, tool
 
 
 @tool
-async def crawl(url: str) -> str:
-    """Fetch a page."""
+async def crawl(urls: list[str]) -> str:
+    """Fetch several pages."""
     context = get_tool_context()
-    if context:
-        context.emit({"status": "fetching", "url": url})  # a TOOL_PROGRESS event
-    return f"content of {url}"
-
-
-agent = Agent(name="a", model="openai/gpt-4o-mini", tools=[crawl])
+    for done, url in enumerate(urls, start=1):
+        if context:
+            context.emit({"url": url, "done": done, "total": len(urls)})
+    return "fetched"
 ```
 
-- An exception raised by a tool is returned to the model as an error message; the run continues.
-- `Agent(max_identical_tool_calls=3)` refuses a call repeated more often than that with the same arguments.
-- [`AgentHooks.approve_tool`](/concepts/hooks) can deny a call before it runs.
+`get_tool_context()` returns `None` outside a tool call. The `ToolContext` has `agent_id`, `tool_call_id`, `tool_name` and `emit(data, event=EventType.TOOL_PROGRESS)`. Call `emit` from the event loop, not from a worker thread.
+
+## Controlling calls
+
+- [`AgentHooks.approve_tool`](/concepts/hooks) asks before a call runs.
+- `Agent(max_identical_tool_calls=3)` stops a model repeating itself.
+- Calls in one reply run concurrently. Tools that share state need their own locking.
+
+## Blocking code
+
+A sync function runs on the event loop and blocks it. Wrap slow work:
+
+```python
+import asyncio
+
+from deepcrew import tool
+
+
+@tool
+async def resize(path: str) -> str:
+    """Resize an image."""
+    return await asyncio.to_thread(slow_resize, path)
+```
+
+## Inspecting the schema
+
+`fn_to_tool_def(function)` returns the `ToolDef` (`name`, `description`, `parameters`) a function becomes, which shows exactly what the model sees.
+
+```python
+from deepcrew import fn_to_tool_def
+
+print(fn_to_tool_def(search).parameters)
+```

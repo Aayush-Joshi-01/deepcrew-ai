@@ -61,7 +61,17 @@ class ChatRequest(BaseModel):
     policy: str | None = None
 
 
+_REMOTE_SOURCES = ("http://", "https://", "data:")
+
+_REJECTED: dict[int | str, dict[str, Any]] = {
+    422: {"description": "Unusable attachment or unknown policy"}
+}
+
+
 def _build_attachments(req: ChatRequest) -> list[ContentPart]:
+    # image() and pdf() read any other string from disk, which a client must never reach.
+    if not all(source.startswith(_REMOTE_SOURCES) for source in (*req.images, *req.pdfs)):
+        raise HTTPException(status_code=422, detail="Attachments must be http(s) or data: URLs")
     try:
         attachments: list[ContentPart] = [image(url) for url in req.images]
         attachments.extend(pdf(url) for url in req.pdfs)
@@ -121,6 +131,49 @@ async def _run_agent_to_queue(
         await queue.put(None)
 
 
+def _reject_attachments(attachments: list[ContentPart]) -> None:
+    if attachments:
+        raise HTTPException(status_code=422, detail="WorkflowBuilder does not accept attachments")
+
+
+def _event_stream(
+    target: Agent | Orchestrator | WorkflowBuilder,
+    query: str,
+    attachments: list[ContentPart],
+) -> Any:
+    """The unfiltered events of one request."""
+    if isinstance(target, Orchestrator):
+        return target.stream(query, attachments=attachments or None)
+    if isinstance(target, WorkflowBuilder):
+        _reject_attachments(attachments)
+        return target.stream(query)
+
+    queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
+    message = _agent_user_message(query, attachments)
+    task = asyncio.create_task(_run_agent_to_queue(target, [message], queue))
+    return queue_to_stream(queue, task)
+
+
+async def _run_to_completion(
+    target: Agent | Orchestrator | WorkflowBuilder,
+    query: str,
+    attachments: list[ContentPart],
+) -> Any:
+    """The finished result of one request."""
+    if isinstance(target, Orchestrator):
+        return await target.run(query, attachments=attachments or None)
+    if isinstance(target, WorkflowBuilder):
+        _reject_attachments(attachments)
+        return await target.run(query)
+    return await run_agent(target, [_agent_user_message(query, attachments)])
+
+
+async def _sse_body(raw_stream: Any, policy: StreamPolicy) -> AsyncGenerator[str, None]:
+    async for event in filter_stream(raw_stream, policy):
+        yield event.to_sse()
+    yield "event: done\ndata: {}\n\n"
+
+
 def create_stream_router(
     target: Agent | Orchestrator | WorkflowBuilder,
     *,
@@ -135,7 +188,8 @@ def create_stream_router(
     ``target`` may be a bare :class:`~deepcrew.Agent`,
     :class:`~deepcrew.Orchestrator`, or :class:`~deepcrew.WorkflowBuilder`.
     ``WorkflowBuilder`` does not accept multimodal attachments; sending
-    ``images``/``pdfs`` to a workflow endpoint returns ``422``.
+    ``images``/``pdfs`` to a workflow endpoint returns ``422``. ``images`` and
+    ``pdfs`` take ``http(s)`` or ``data:`` URLs only; anything else is ``422``.
 
     Parameters
     ----------
@@ -152,57 +206,21 @@ def create_stream_router(
     default_policy = policy or StreamPolicy.chat()
     router = APIRouter()
 
-    def _build_raw_stream(req: ChatRequest, attachments: list[ContentPart]) -> Any:
-        if isinstance(target, Orchestrator):
-            return target.stream(req.query, attachments=attachments or None)
-        if isinstance(target, WorkflowBuilder):
-            if attachments:
-                raise HTTPException(
-                    status_code=422, detail="WorkflowBuilder does not accept attachments"
-                )
-            return target.stream(req.query)
-
-        queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
-        message = _agent_user_message(req.query, attachments)
-        task = asyncio.create_task(_run_agent_to_queue(target, [message], queue))
-        return queue_to_stream(queue, task)
-
-    async def _sse_body(
-        raw_stream: Any, effective_policy: StreamPolicy
-    ) -> AsyncGenerator[str, None]:
-        async for event in filter_stream(raw_stream, effective_policy):
-            yield event.to_sse()
-        yield "event: done\ndata: {}\n\n"
-
-    @router.post(path)
+    @router.post(path, responses=_REJECTED)
     async def chat(req: ChatRequest) -> StreamingResponse:
         # Validate before the response starts: once StreamingResponse begins
         # sending headers, an exception raised from inside the body iterator
         # can no longer become a clean 4xx.
         attachments = _build_attachments(req)
         effective_policy = _resolve_policy(req, default_policy, allow_policy_override)
-        raw_stream = _build_raw_stream(req, attachments)
+        raw_stream = _event_stream(target, req.query, attachments)
         return StreamingResponse(
             _sse_body(raw_stream, effective_policy), media_type="text/event-stream"
         )
 
-    @router.post(f"{path}/complete")
+    @router.post(f"{path}/complete", responses=_REJECTED)
     async def complete(req: ChatRequest) -> dict[str, Any]:
         attachments = _build_attachments(req)
-
-        if isinstance(target, Orchestrator):
-            orch_result = await target.run(req.query, attachments=attachments or None)
-            return _public_result(orch_result)
-        if isinstance(target, WorkflowBuilder):
-            if attachments:
-                raise HTTPException(
-                    status_code=422, detail="WorkflowBuilder does not accept attachments"
-                )
-            workflow_result = await target.run(req.query)
-            return _public_result(workflow_result)
-
-        message = _agent_user_message(req.query, attachments)
-        agent_result = await run_agent(target, [message])
-        return _public_result(agent_result)
+        return _public_result(await _run_to_completion(target, req.query, attachments))
 
     return router

@@ -24,7 +24,7 @@ async def history(self, conversation_id: str) -> list[ChatMessage]
 async def siblings(self, conversation_id: str, message_id: str) -> list[ChatMessage]
 async def switch_branch(self, conversation_id: str, message_id: str) -> Conversation
 async def fork(self, conversation_id: str, message_id: str) -> Conversation
-async def export(self, conversation_id: str, fmt: str = markdown) -> str
+async def export(self, conversation_id: str, fmt: str = 'markdown') -> str
 def stream(self, conversation_id: str, content: str, *, attachments: list[ContentPart] | None = None, policy: StreamPolicy | None = None) -> AsyncGenerator[StreamEvent, None]
 def edit(self, conversation_id: str, message_id: str, content: str, *, policy: StreamPolicy | None = None) -> AsyncGenerator[StreamEvent, None]
 def regenerate(self, conversation_id: str, *, policy: StreamPolicy | None = None) -> AsyncGenerator[StreamEvent, None]
@@ -45,7 +45,7 @@ One chat thread. ``head_id`` is the last message of the branch being shown.
 ## ChatMessage
 
 ```python
-class ChatMessage(conversation_id: str, message: dict[str, Any], parent_id: str | None = None, kind: Literal[message, summary] = message, id: str = <factory>, created_at: float = <factory>, metadata: dict[str, Any] = <factory>) -> None
+class ChatMessage(conversation_id: str, message: dict[str, Any], parent_id: str | None = None, kind: Literal['message', 'summary'] = 'message', id: str = <factory>, created_at: float = <factory>, metadata: dict[str, Any] = <factory>) -> None
 ```
 
 ```text
@@ -139,7 +139,7 @@ async def aclose(self) -> None
 ## MongoChatStore
 
 ```python
-class MongoChatStore(url: str | None = None, *, database_name: str = deepcrew, database: Any | None = None) -> None
+class MongoChatStore(url: str | None = None, *, database_name: str = 'deepcrew', database: Any | None = None) -> None
 ```
 
 ```text
@@ -171,8 +171,8 @@ Applies compaction strategies in order until the history fits.
 ```python
 def tool_defs(self) -> list[ToolDef]
 def budget(self, model: str) -> int | None
-async def prepare(self, messages: list[Message], model: str, *, tools: list[dict[str, Any]] | None = None, queue: asyncio.Queue[StreamEvent | None] | None = None, agent_id: str = ) -> CompactionResult
-async def compact(self, messages: list[Message], model: str, *, tools: list[dict[str, Any]] | None = None, queue: asyncio.Queue[StreamEvent | None] | None = None, agent_id: str = , allow_drop: bool = False) -> CompactionResult
+async def prepare(self, messages: list[Message], model: str, *, tools: list[dict[str, Any]] | None = None, queue: asyncio.Queue[StreamEvent | None] | None = None, agent_id: str = '') -> CompactionResult
+async def compact(self, messages: list[Message], model: str, *, tools: list[dict[str, Any]] | None = None, queue: asyncio.Queue[StreamEvent | None] | None = None, agent_id: str = '', allow_drop: bool = False) -> CompactionResult
 ```
 
 ## ContextConfig
@@ -189,4 +189,88 @@ neither, automatic compaction stays off. Compaction starts above
 ``trigger_ratio`` of the space left for input and stops below
 ``target_ratio``. The latest ``keep_recent`` message groups are never
 summarised or dropped.
+```
+
+## CompactionResult
+
+```python
+class CompactionResult(messages: list[Message], tokens_before: int, tokens_after: int, strategies: list[str] = <factory>, summary: str | None = None, summarized_count: int = 0, cost_usd: float | None = 0.0) -> None
+```
+
+```text
+The compacted messages and what was done to get them.
+```
+
+## CompactionStrategy
+
+```python
+class CompactionStrategy()
+```
+
+```text
+One way of making a conversation smaller.
+```
+
+```python
+async def apply(self, messages: list[Message], keep_recent: int, model: str) -> StrategyResult | None
+def tool_defs(self) -> list[ToolDef]
+```
+
+## OffloadToolResults
+
+```python
+class OffloadToolResults(max_chars: int = 8000, store: MemoryProvider | None = None) -> None
+```
+
+```text
+Move oversized tool results into a store, leaving a preview behind.
+
+The model gets a ``read_tool_result`` tool to page through the full text.
+```
+
+```python
+async def apply(self, messages: list[Message], keep_recent: int, model: str) -> StrategyResult | None
+def tool_defs(self) -> list[ToolDef]
+```
+
+## ClearOldToolResults
+
+```python
+class ClearOldToolResults()
+```
+
+```text
+Blank tool results older than the recent window; the calls stay visible.
+```
+
+```python
+async def apply(self, messages: list[Message], keep_recent: int, model: str) -> StrategyResult | None
+```
+
+## SummarizeHistory
+
+```python
+class SummarizeHistory(model: str | None = None, max_chars_per_message: int = 4000) -> None
+```
+
+```text
+Replace everything before the recent window with an LLM-written summary.
+```
+
+```python
+async def apply(self, messages: list[Message], keep_recent: int, model: str) -> StrategyResult | None
+```
+
+## SlidingWindow
+
+```python
+class SlidingWindow()
+```
+
+```text
+Last resort: drop everything before the recent window.
+```
+
+```python
+async def apply(self, messages: list[Message], keep_recent: int, model: str) -> StrategyResult | None
 ```

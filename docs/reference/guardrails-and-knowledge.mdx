@@ -34,7 +34,7 @@ async def check(self, text: str, model: str) -> GuardrailResult
 ## FunctionGuardrail
 
 ```python
-class FunctionGuardrail(function: Callable[[str], Verdict | Awaitable[Verdict]], name: str = ) -> None
+class FunctionGuardrail(function: Callable[[str], Verdict | Awaitable[Verdict]], name: str = '') -> None
 ```
 
 ```text
@@ -51,7 +51,7 @@ async def check(self, text: str, model: str) -> GuardrailResult
 ## LLMGuardrail
 
 ```python
-class LLMGuardrail(rule: str, *, model: str | None = None, name: str = llm_guardrail) -> None
+class LLMGuardrail(rule: str, *, model: str | None = None, name: str = 'llm_guardrail') -> None
 ```
 
 ```text
@@ -65,7 +65,7 @@ async def check(self, text: str, model: str) -> GuardrailResult
 ## GuardrailResult
 
 ```python
-class GuardrailResult(passed: bool, feedback: str = ) -> None
+class GuardrailResult(passed: bool, feedback: str = '') -> None
 ```
 
 ```text
@@ -101,7 +101,7 @@ the query, which needs no API calls.
 
 ```python
 async def add_text(self, text: str, source: str) -> int
-async def add_file(self, path: str | Path, source: str = ) -> int
+async def add_file(self, path: str | Path, source: str = '') -> int
 async def remove(self, source: str) -> None
 async def search(self, query: str, k: int | None = None) -> list[SearchResult]
 def tool_def(self) -> ToolDef

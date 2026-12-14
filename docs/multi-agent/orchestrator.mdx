@@ -1,6 +1,6 @@
 ---
 title: "Orchestrator"
-description: "A router picks one agent or several, then results are combined."
+description: "A router model picks one agent or several in parallel, then APEX combines their answers."
 ---
 
 <Prompt description="Implement Orchestrator with an AI assistant" actions={["copy", "cursor"]}>
@@ -17,9 +17,69 @@ from deepcrew import Agent, Orchestrator
 researcher = Agent(name="researcher", model="openai/gpt-4o-mini", system_prompt="You find facts.")
 writer = Agent(name="writer", model="openai/gpt-4o-mini", system_prompt="You write clearly.")
 
-orchestrator = Orchestrator(agents=[researcher, writer], router_model="openai/gpt-4o-mini")
+orchestrator = Orchestrator(
+    agents=[researcher, writer],
+    router_model="openai/gpt-4o-mini",
+    apex_model="openai/gpt-4o",
+    max_parallel_agents=3,
+)
 result = await orchestrator.run("Explain how tides work.")
 print(result.final_text)
 ```
 
-When several agents run in parallel, [APEX](/multi-agent/apex) merges their answers. `enable_spawn=True` lets agents [spawn sub-agents](/multi-agent/spawning).
+## The three stages
+
+1. **Route.** The router reads the query and, for each agent, its name and the first 120 characters of its `system_prompt`. It answers with one agent or a list, each with its own task.
+2. **Execute.** Chosen agents run through `run_agent`, in parallel when there are several. One that fails is reported in an `ERROR` event and left out.
+3. **Synthesise.** With several answers, [APEX](/multi-agent/apex) merges them. A single agent's answer is returned as is.
+
+Write distinct, specific system prompts: they are how the router decides.
+
+## Constructor
+
+| Argument | Default | What it does |
+|---|---|---|
+| `agents` | required | The pool to choose from. Names must be unique. |
+| `router_model` | `openai/gpt-4o-mini` | Model for routing, tool allocation and spawned agents. |
+| `apex_model` | `router_model` | Model that merges parallel answers. |
+| `synthesizer_model` | `None` | Older name for `apex_model`. |
+| `apex_config` | `ApexConfig()` | Citations, tools and prompt for synthesis. |
+| `router_system_prompt` | built in | Replace the router prompt. Keep the `{agent_descriptions}` and `{tool_section}` placeholders. |
+| `synthesizer_system_prompt` | built in | Kept for compatibility. Use `apex_config.system_prompt`. |
+| `max_parallel_agents` | `5` | Cap on agents run at once. |
+| `global_tools` | `[]` | `ToolDef`s the router hands out per agent. |
+| `enable_spawn` | `False` | Give agents a `spawn_agent` tool. Needs `global_tools`. |
+| `max_spawn_depth` | `2` | Hard limit on nested spawning. |
+| `spawn_complexity_check` | `None` | A `Verifier` that decides whether a sub-agent may spawn further. |
+
+## Running
+
+| Method | Returns |
+|---|---|
+| `await run(query, attachments=None)` | `OrchestratorResult` |
+| `stream(query, attachments=None, policy=None)` | Async stream of events |
+
+```python
+from deepcrew import EventType, StreamPolicy
+
+async for event in orchestrator.stream("Compare REST and gRPC", policy=StreamPolicy.standard()):
+    if event.event is EventType.TEXT_DELTA:
+        print(f"[{event.agent_id}] {event.data['chunk']}", end="")
+    elif event.event is EventType.DONE:
+        print(event.data["final_text"])
+```
+
+`OrchestratorResult` has `final_text`, `agent_results` (each with `agent_id`, `text`, `model` and token counts), `router_result` (reserved, currently always `None`), `total_input_tokens`, `total_output_tokens` and `total_tokens`. A failure during the run does **not** raise: `run` returns an empty `final_text`, and `stream` yields an `ERROR` event. Check for an empty result, or use `stream` to see the reason.
+
+## Shared tools
+
+```python
+from deepcrew import Orchestrator, fn_to_tool_def
+
+orchestrator = Orchestrator(
+    agents=[researcher, writer],
+    global_tools=[fn_to_tool_def(web_search), fn_to_tool_def(read_url)],
+)
+```
+
+The router may assign tools to each agent. If it does not, a second call picks relevant ones for each task.

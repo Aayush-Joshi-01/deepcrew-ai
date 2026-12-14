@@ -104,3 +104,17 @@ def test_complete_endpoint_returns_final_text():
     body = response.json()
     assert body["text"] == "The answer is 42."
     assert body["agent_id"] == "bot"
+
+
+@pytest.mark.parametrize("field", ["images", "pdfs"])
+@pytest.mark.parametrize("route", ["/chat", "/chat/complete"])
+def test_server_file_paths_are_rejected(tmp_path, field, route):
+    secret = tmp_path / "secret.pdf"
+    secret.write_bytes(b"%PDF-1.4 secret" if field == "pdfs" else b"\x89PNG\r\n\x1a\nsecret")
+    client = _client_for_agent(Agent(name="a", model="openai/gpt-4o-mini"))
+
+    with patch("litellm.acompletion", new_callable=AsyncMock) as completion:
+        response = client.post(route, json={"query": "hi", field: [str(secret)]})
+
+    assert response.status_code == 422
+    completion.assert_not_called()

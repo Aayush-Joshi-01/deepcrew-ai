@@ -1,6 +1,6 @@
 ---
 title: "Models and cost"
-description: "Model details, live model lists, token counts and prices."
+description: "Choosing a provider, the model catalog, token counting and cost estimates."
 ---
 
 <Prompt description="Implement Models and cost with an AI assistant" actions={["copy", "cursor"]}>
@@ -11,19 +11,90 @@ First confirm the import paths and signatures against the installed package vers
 My use case: [describe what you're building here]
 </Prompt>
 
-The catalog is built on LiteLLM, so it covers the providers LiteLLM supports.
+deepcrew calls models through LiteLLM, so `Agent(model=...)` takes any LiteLLM model string.
+
+| Provider | Example model string | Environment variable |
+|---|---|---|
+| OpenAI | `openai/gpt-4o` | `OPENAI_API_KEY` |
+| Anthropic | `anthropic/claude-sonnet-4-5` | `ANTHROPIC_API_KEY` |
+| Google | `gemini/gemini-2.5-flash` | `GEMINI_API_KEY` |
+| Groq | `groq/llama-3.3-70b-versatile` | `GROQ_API_KEY` |
+| Ollama | `ollama/llama3.2` | none; set `api_base` in `extra_params` if remote |
+| Azure OpenAI | `azure/your-deployment` | `AZURE_API_KEY`, `AZURE_API_BASE`, `AZURE_API_VERSION` |
+| AWS Bedrock | `bedrock/your-model-id` | your AWS credentials |
+
+## Model details
 
 ```python
-from deepcrew import count_tokens, estimate_cost, get_model_info, list_models, register_model
+from deepcrew import get_model_info
 
 info = get_model_info("openai/gpt-4o")
-print(info.context_window, info.max_output_tokens)
-
-models = await list_models("anthropic")  # asks the provider, falls back to LiteLLM's table
-tokens = count_tokens("openai/gpt-4o", text="Hello")
-cost = estimate_cost("openai/gpt-4o", 1_000, 200)  # None if the price is unknown
-
-register_model("ollama/my-model", context_window=32_000)  # local or private models
+print(info.context_window, info.max_output_tokens, info.supports("vision"))
 ```
 
-`ModelInfo.source` says where the data came from: the provider's API or LiteLLM's static table.
+`get_model_info` never raises. Unknown values are `None`.
+
+| `ModelInfo` field | Meaning |
+|---|---|
+| `id` | The model string. |
+| `provider` | Provider name. |
+| `mode` | `chat`, `embedding`, and so on. |
+| `context_window` | Input tokens the model accepts. |
+| `max_output_tokens` | Most output tokens. |
+| `input_cost_per_token`, `output_cost_per_token` | USD prices. |
+| `capabilities` | Any of `tools`, `vision`, `reasoning`, `pdf_input`, `audio_input`, `web_search`, `prompt_caching`, `response_schema`. |
+| `supported_params` | Request parameters the model takes. |
+| `source` | `registered`, `provider`, `litellm` or `unknown`. |
+
+`info.supports(name)` checks a capability and `info.to_dict()` is JSON friendly.
+
+## Listing models
+
+```python
+from deepcrew import list_models, list_providers
+
+print(list_providers())
+models = await list_models("anthropic")
+for model in models:
+    print(model.id, model.context_window, model.source)
+```
+
+| Argument of `list_models` | Default | What it does |
+|---|---|---|
+| `provider` | required | For example `openai` or `gemini`. |
+| `live` | `True` | Ask the provider's models API. Falls back to LiteLLM's bundled list. |
+| `api_key` | env var | Key for the live request. It is never stored. |
+| `api_base` | `None` | Custom endpoint. |
+| `mode` | `"chat"` | Keep only this type; `None` keeps everything. |
+| `ttl` | `3600.0` | Seconds to cache the list. |
+
+## Local and private models
+
+```python
+from deepcrew import register_model
+
+register_model(
+    "ollama/my-model",
+    context_window=32_000,
+    max_output_tokens=4_000,
+    input_cost_per_token=0.0,
+    output_cost_per_token=0.0,
+    capabilities=["tools"],
+)
+```
+
+Registering a `context_window` is what lets [compaction](/chat/context-compaction) work with a model LiteLLM does not know. `clear_model_cache()` from `deepcrew.models.catalog` forgets registrations and cached lookups.
+
+## Tokens and cost
+
+```python
+from deepcrew import count_tokens, estimate_cost
+
+tokens = count_tokens("openai/gpt-4o", [{"role": "user", "content": "Hello"}])
+text_tokens = count_tokens("openai/gpt-4o", text="Hello")
+cost = estimate_cost("openai/gpt-4o", input_tokens=1_000, output_tokens=200)
+```
+
+- `count_tokens` also accepts `tools=` (function schemas). Without a tokenizer it estimates four characters per token.
+- `estimate_cost` returns `None` when the price is unknown. Pass LiteLLM's `usage=` object to account for cached-token discounts.
+- Every run reports these in `AgentResult` and in the `USAGE` [event](/operations/events).

@@ -1,6 +1,6 @@
 ---
 title: "Checkpoints"
-description: "Resume an interrupted run or branch from an earlier step."
+description: "Resume an interrupted run, inspect its history and branch from an earlier step."
 ---
 
 <Prompt description="Implement Checkpoints with an AI assistant" actions={["copy", "cursor"]}>
@@ -18,22 +18,56 @@ checkpointer = SQLiteCheckpointer("runs.db")
 
 await run_agent(agent, messages, checkpointer=checkpointer, run_id="job-1")
 
-# After a crash or restart:
-await resume_agent(agent, "job-1", checkpointer=checkpointer)
+# after a crash or restart:
+result = await resume_agent(agent, "job-1", checkpointer=checkpointer)
 ```
 
-State is saved after each model reply and each tool result. On resume, finished tool calls are not run again; one that was interrupted is reported to the model as such. A finished run returns its answer without calling the model.
+State is saved after each model reply and each tool result.
+
+## Rules
+
+- `run_id` is required, and `run_agent` refuses one that already exists: use `resume_agent`.
+- Finished tool calls keep their results and are not run again.
+- A call interrupted before its result was saved is reported to the model as interrupted. It may or may not have taken effect.
+- A finished run returns its answer without calling the model.
+- The agent's configuration is **not** saved: pass an equivalent agent when resuming.
+- Not available with `loop_config`.
+
+## `resume_agent`
+
+`resume_agent(agent, run_id, checkpointer=, tool_defs=None, queue=None, agent_id=None, observability=None)`
+
+## Stores
+
+| Class | Persistence |
+|---|---|
+| `InMemoryCheckpointer()` | Process lifetime |
+| `SQLiteCheckpointer(path)` | A database file |
+
+| Method | What it does |
+|---|---|
+| `await save(checkpoint)` | Append. |
+| `await load(checkpoint_id)` | One checkpoint. |
+| `await latest(run_id)` | The newest. |
+| `await history(run_id)` | All, oldest first. |
+| `await fork(checkpoint_id, run_id=None)` | Copy into a new run; returns its id. |
+| `await delete(run_id)` | Forget a run. |
+
+For another database, implement `save`, `load`, `history` and `delete`.
+
+`Checkpoint` fields: `run_id`, `state`, `status` (`running` or `done`), `step`, `parent_id`, `id`, `created_at`.
 
 ## Branching
 
 ```python
 history = await checkpointer.history("job-1")
-new_run = await checkpointer.fork(history[0].id)
+for checkpoint in history:
+    print(checkpoint.step, checkpoint.status, checkpoint.id)
+
+new_run = await checkpointer.fork(history[1].id)
 await resume_agent(agent, new_run, checkpointer=checkpointer)
 ```
 
-Workflows take the same `checkpointer` and `run_id`; calling `run` again continues it.
+Workflows accept the same arguments; see [Workflows](/multi-agent/workflows).
 
-<Warning>Checkpoints hold the whole conversation, including tool results. Protect them like chat history.</Warning>
-
-Checkpoints are not supported with `loop_config`.
+<Warning>Checkpoints hold the whole conversation, including tool arguments and results. Protect them like chat history. The library does not save your agent's configuration or API key settings, but any secret that appears in a message, a tool argument or a tool result is stored as it is.</Warning>

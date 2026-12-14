@@ -6,7 +6,7 @@ description: "Signatures and docstrings for models and telemetry."
 ## ModelInfo
 
 ```python
-class ModelInfo(id: str, provider: str | None = None, mode: str | None = None, context_window: int | None = None, max_output_tokens: int | None = None, input_cost_per_token: float | None = None, output_cost_per_token: float | None = None, capabilities: frozenset[str] = frozenset(), supported_params: tuple[str, ...] = (), source: str = unknown) -> None
+class ModelInfo(id: str, provider: str | None = None, mode: str | None = None, context_window: int | None = None, max_output_tokens: int | None = None, input_cost_per_token: float | None = None, output_cost_per_token: float | None = None, capabilities: frozenset[str] = frozenset(), supported_params: tuple[str, ...] = (), source: str = 'unknown') -> None
 ```
 
 ```text
@@ -31,7 +31,7 @@ Metadata for a LiteLLM model string. Never raises.
 ## list_models
 
 ```python
-async list_models(provider: str, *, live: bool = True, api_key: str | None = None, api_base: str | None = None, mode: str | None = chat, ttl: float = 3600.0) -> list[ModelInfo]
+async list_models(provider: str, *, live: bool = True, api_key: str | None = None, api_base: str | None = None, mode: str | None = 'chat', ttl: float = 3600.0) -> list[ModelInfo]
 ```
 
 ```text
@@ -58,7 +58,7 @@ Every provider id LiteLLM can route to.
 ## register_model
 
 ```python
-register_model(model: str, *, context_window: int | None = None, max_output_tokens: int | None = None, input_cost_per_token: float | None = None, output_cost_per_token: float | None = None, capabilities: Iterable[str] = (), mode: str = chat) -> ModelInfo
+register_model(model: str, *, context_window: int | None = None, max_output_tokens: int | None = None, input_cost_per_token: float | None = None, output_cost_per_token: float | None = None, capabilities: Iterable[str] = (), mode: str = 'chat') -> ModelInfo
 ```
 
 ```text
@@ -115,7 +115,7 @@ Every kind of event a run can emit.
 ## StreamEvent
 
 ```python
-class StreamEvent(event: EventType, data: dict[str, Any], agent_id: str = ) -> None
+class StreamEvent(event: EventType, data: dict[str, Any], agent_id: str = '') -> None
 ```
 
 ```text
@@ -154,4 +154,49 @@ def allows(self, event_type: EventType) -> bool
 def chat(cls) -> StreamPolicy
 def standard(cls) -> StreamPolicy
 def verbose(cls) -> StreamPolicy
+```
+
+## filter_stream
+
+```python
+filter_stream(stream: AsyncGenerator[StreamEvent, None], policy: StreamPolicy) -> AsyncGenerator[StreamEvent, None]
+```
+
+```text
+Yield only the events a :class:`StreamPolicy` allows.
+```
+
+## queue_to_stream
+
+```python
+queue_to_stream(queue: asyncio.Queue[StreamEvent | None], task: asyncio.Task[Any]) -> AsyncGenerator[StreamEvent, None]
+```
+
+```text
+Drain a StreamEvent queue until a sentinel ``None`` is received.
+
+Awaits the background task after the queue is exhausted so that any
+exception raised inside it propagates to the caller. If the consumer stops
+early (closes the generator or is cancelled), the task is cancelled too, so
+an abandoned stream never keeps spending tokens or running tools.
+```
+
+## make_error_event
+
+```python
+make_error_event(agent_id: str, message: str) -> StreamEvent
+```
+
+```text
+An ERROR event carrying a message.
+```
+
+## make_done_event
+
+```python
+make_done_event(agent_id: str = '') -> StreamEvent
+```
+
+```text
+A DONE event carrying the final text.
 ```

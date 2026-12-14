@@ -6,7 +6,7 @@ description: "Signatures and docstrings for multi-agent."
 ## Orchestrator
 
 ```python
-class Orchestrator(agents: list[Agent], router_model: str = openai/gpt-4o-mini, synthesizer_model: str | None = None, apex_model: str | None = None, apex_config: ApexConfig | None = None, router_system_prompt: str | None = None, synthesizer_system_prompt: str | None = None, max_parallel_agents: int = 5, global_tools: list[ToolDef] | None = None, enable_spawn: bool = False, max_spawn_depth: int = 2, spawn_complexity_check: Verifier | None = None) -> None
+class Orchestrator(agents: list[Agent], router_model: str = 'openai/gpt-4o-mini', synthesizer_model: str | None = None, apex_model: str | None = None, apex_config: ApexConfig | None = None, router_system_prompt: str | None = None, synthesizer_system_prompt: str | None = None, max_parallel_agents: int = 5, global_tools: list[ToolDef] | None = None, enable_spawn: bool = False, max_spawn_depth: int = 2, spawn_complexity_check: Verifier | None = None) -> None
 ```
 
 ```text
@@ -115,7 +115,7 @@ Example
 ```
 
 ```python
-def add_agent(self, name: str, agent: Agent, task: str | Callable[[dict[str, Any]], str] = {input}) -> WorkflowBuilder
+def add_agent(self, name: str, agent: Agent, task: str | Callable[[dict[str, Any]], str] = '{input}') -> WorkflowBuilder
 def then(self, predecessor: str, successor: str) -> WorkflowBuilder
 async def run(self, initial_input: str, context: dict[str, Any] | None = None, *, checkpointer: Checkpointer | None = None, run_id: str | None = None) -> WorkflowResult
 def stream(self, initial_input: str, context: dict[str, Any] | None = None, *, policy: StreamPolicy | None = None, checkpointer: Checkpointer | None = None, run_id: str | None = None) -> AsyncGenerator[StreamEvent, None]
@@ -159,14 +159,59 @@ class ApexConfig(confidence_threshold: float = 0.7, cite_sources: bool = True, a
 Configuration for the APEX synthesizer.
 ```
 
+## ApexCitation
+
+```python
+class ApexCitation(agent_id: str, claim: str, confidence: float) -> None
+```
+
+```text
+A fact attributed to a specific agent.
+```
+
 ## LoopConfig
 
 ```python
-class LoopConfig(max_iterations: int = 5, convergence_fn: Callable[[AgentResult], bool] | None = None, stop_condition: Callable[[AgentResult], bool] | None = None, refine_prompt: str = Your previous answer was not yet complete or sufficiently accurate. Please refine and improve it., verifier: Verifier | None = None, procedural_memory: ProceduralMemory | None = None, task_tag: str | None = None, episodic_memory: EpisodicMemory | None = None, adaptive: bool = False, min_improvement: float = 0.02, plateau_patience: int = 2, branches: int = 1, auto_extract_skill: bool = False, skill_confidence_threshold: float = 0.85) -> None
+class LoopConfig(max_iterations: int = 5, convergence_fn: Callable[[AgentResult], bool] | None = None, stop_condition: Callable[[AgentResult], bool] | None = None, refine_prompt: str = 'Your previous answer was not yet complete or sufficiently accurate. Please refine and improve it.', verifier: Verifier | None = None, procedural_memory: ProceduralMemory | None = None, task_tag: str | None = None, episodic_memory: EpisodicMemory | None = None, adaptive: bool = False, min_improvement: float = 0.02, plateau_patience: int = 2, branches: int = 1, auto_extract_skill: bool = False, skill_confidence_threshold: float = 0.85) -> None
 ```
 
 ```text
 Controls the outer iteration loop over full agent runs.
+```
+
+## LoopState
+
+```python
+class LoopState(iteration: int, results: list[AgentResult] = <factory>) -> None
+```
+
+```text
+Tracks state across loop iterations.
+```
+
+## run_agent_loop
+
+```python
+async run_agent_loop(agent: Agent, messages: list[dict[str, Any]], *, tool_defs: list[ToolDef] | None = None, queue: asyncio.Queue[StreamEvent | None] | None = None, agent_id: str | None = None) -> AgentResult
+```
+
+```text
+Outer iteration loop that repeatedly calls run_agent until convergence.
+
+Distinct from max_turns (which governs tool-call cycles within one run),
+this loop re-prompts the agent with a refinement message when the result
+does not satisfy convergence_fn.
+```
+
+## search_loop
+
+```python
+async search_loop(query: str, search_tool: Callable[..., Any], *, agent: Agent, max_iterations: int = 3, confidence_threshold: float = 0.8, queue: asyncio.Queue[StreamEvent | None] | None = None) -> AgentResult
+```
+
+```text
+Convenience wrapper: run an agent in a loop until its confidence score
+meets *confidence_threshold* or *max_iterations* is exhausted.
 ```
 
 ## Verifier
@@ -196,6 +241,16 @@ class VerifierConfig(model: str | None = None, threshold: float = 0.8, rubric: s
 Configuration for the :class:`Verifier`.
 ```
 
+## VerifierFeedback
+
+```python
+class VerifierFeedback(score: float, issues: list[str] = <factory>, suggestion: str = '', converged: bool = False) -> None
+```
+
+```text
+Structured critique produced by a :class:`Verifier`.
+```
+
 ## SpawnRequest
 
 ```python
@@ -209,7 +264,7 @@ Parameters for dynamically spawning a sub-agent.
 ## spawn_agent
 
 ```python
-async spawn_agent(request: SpawnRequest, all_tool_defs: list[ToolDef], parent_queue: asyncio.Queue[StreamEvent | None] | None = None, router_model: str = openai/gpt-4o-mini, parent_agent_id: str = parent, max_depth: int = 2, complexity_check: Verifier | None = None) -> AgentResult
+async spawn_agent(request: SpawnRequest, all_tool_defs: list[ToolDef], parent_queue: asyncio.Queue[StreamEvent | None] | None = None, router_model: str = 'openai/gpt-4o-mini', parent_agent_id: str = 'parent', max_depth: int = 2, complexity_check: Verifier | None = None) -> AgentResult
 ```
 
 ```text
@@ -222,4 +277,41 @@ spawn_agent tool so it can recursively decompose the task further --
 unless *complexity_check* is provided and its ``assess_complexity()``
 judges the task not worth decomposing. ``max_depth`` is a hard,
 never-exceeded ceiling on nesting depth (not on sibling fan-out).
+```
+
+## make_spawn_tool
+
+```python
+make_spawn_tool(all_tool_defs: list[ToolDef], parent_queue: asyncio.Queue[StreamEvent | None] | None, router_model: str, parent_agent_id: str, *, current_depth: int = 0, max_depth: int = 2, complexity_check: Verifier | None = None) -> ToolDef
+```
+
+```text
+Return a ToolDef named 'spawn_agent' that the LLM can call to create
+a sub-agent dynamically. The tool is backed by a closure over spawn_agent().
+
+*current_depth* is the nesting depth this specific tool instance lives at
+(0 for a top-level tool). It is normally only attached to sub-agents when
+there's still depth budget (see ``spawn_agent``'s attach logic), but the
+``current_depth >= max_depth`` check below is kept as defense-in-depth for
+any direct caller that bypasses that attach logic.
+
+Note: spawned sub-agents never automatically receive the parent's
+multimodal attachments (images/PDFs) — the parent LLM has already seen
+them and is expected to describe whatever is relevant in the ``task``
+string it passes to this tool.
+```
+
+## ToolAllocator
+
+```python
+class ToolAllocator(router_model: str) -> None
+```
+
+```text
+Given a task description and a pool of ToolDefs, selects the most relevant
+subset using the router LLM.
+```
+
+```python
+async def allocate(self, task: str, all_tools: list[ToolDef], max_tools: int = 10) -> list[ToolDef]
 ```

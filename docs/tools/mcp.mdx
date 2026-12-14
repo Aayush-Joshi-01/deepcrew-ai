@@ -1,9 +1,9 @@
 ---
 title: "MCP servers"
-description: "Use tools from Model Context Protocol servers."
+description: "Connect Model Context Protocol servers: stdio, streamable HTTP, SSE and several at once."
 ---
 
-Three transports are available: `StdioMCP`, `HTTPMCP` (streamable HTTP) and `SSEMCP` (legacy).
+An MCP server publishes tools. Connect a client and pass it to `Agent(mcps=[...])`.
 
 ```python
 from deepcrew import Agent, run_agent
@@ -14,6 +14,52 @@ async with StdioMCP("npx", ["-y", "@modelcontextprotocol/server-filesystem", "."
     result = await run_agent(agent, [{"role": "user", "content": "List the files here."}])
 ```
 
-`MCPManager` presents several servers as one set of tools. The full script is `examples/mcp_example.py`.
+## Transports
 
-<Warning>An MCP server runs with its own permissions. Connect only to servers you trust.</Warning>
+| Class | Constructor | Use for |
+|---|---|---|
+| `StdioMCP` | `(command, args=None, env=None)` | A local server run as a subprocess |
+| `HTTPMCP` | `(url, headers=None, timeout=30, retries=2)` | A remote server over streamable HTTP |
+| `SSEMCP` | `(base_url, headers=None)` | Older servers that use SSE |
+
+```python
+from deepcrew.mcp import HTTPMCP
+
+async with HTTPMCP("https://example.com/mcp", headers={"Authorization": f"Bearer {token}"}) as mcp:
+    for tool in await mcp.list_tools():
+        print(tool.name, tool.description)
+```
+
+`env` is added to your current environment, so a stdio server can see your other environment variables, API keys included.
+
+## Client methods
+
+| Method | What it does |
+|---|---|
+| `await connect()` / `await close()` | Or use `async with`. Connect before running an agent. |
+| `await list_tools()` | The server's tools, cached after the first call. |
+| `await call_tool(name, args)` | Call one directly. |
+
+The model receives the text of the first content item of a result. A server error raises `MCPError`, which reaches the model as a tool error.
+
+## Several servers
+
+```python
+from deepcrew.mcp import HTTPMCP, MCPManager, StdioMCP
+
+async with MCPManager(
+    [
+        StdioMCP("npx", ["-y", "@modelcontextprotocol/server-filesystem", "."]),
+        HTTPMCP("https://example.com/mcp"),
+    ]
+) as manager:
+    agent = Agent(name="a", model="openai/gpt-4o", mcps=[manager])
+```
+
+`MCPManager` connects in parallel and routes each call to the server that owns the tool. Avoid duplicate tool names. A server that fails to connect or list is skipped.
+
+## Safety
+
+An MCP server runs with its own permissions and its tool descriptions are read by your model. Connect only to servers you trust, and use [`approve_tool`](/concepts/hooks) for risky actions.
+
+Your own transport can subclass `MCPClient` and implement `connect`, `list_tools`, `call_tool` and `close`.
