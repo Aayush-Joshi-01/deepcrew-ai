@@ -41,6 +41,9 @@ class EventType(StrEnum):
     TOOL_PROGRESS = "tool_progress"
     USAGE = "usage"
     CANCELLED = "cancelled"
+    COMPACTION_START = "compaction_start"
+    COMPACTION_DONE = "compaction_done"
+    FOLLOW_UPS = "follow_ups"
 
 
 @dataclass
@@ -93,6 +96,8 @@ class AgentResult:
     messages: list[dict[str, Any]] = field(default_factory=list)
     # Estimated spend for this run's LLM calls; None if the model has no pricing.
     cost_usd: float | None = None
+    # Suggested next questions, when Agent.follow_up_questions is set.
+    follow_ups: list[str] = field(default_factory=list)
 
     @property
     def total_tokens(self) -> int:

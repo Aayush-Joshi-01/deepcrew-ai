@@ -10,6 +10,16 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Chat management**: `ChatSession` with branching (edit, regenerate, switch, fork), rename,
+  search, export, per-conversation model switching, and partial replies kept on cancel.
+- **Chat stores**: in-memory, SQLite, PostgreSQL (`postgres` extra), MongoDB (`mongo` extra),
+  or your own `ChatStore`. You can also skip sessions and persist `AgentResult.messages`.
+- **Context compaction**: `Agent(context=ContextManager())` offloads large tool results, clears
+  old ones, summarises, and as a last resort drops history, never splitting a tool call from its
+  result. Events `COMPACTION_START` / `COMPACTION_DONE`.
+- **Follow-up questions**: `Agent(follow_up_questions=3)` returns suggested next questions from
+  the same LLM call as the answer (`AgentResult.follow_ups`, `FOLLOW_UPS` event).
+- `run_agent(..., transcript=[])` collects completed rounds even if the run is cancelled.
 - **Model catalog** for any LiteLLM provider: `get_model_info`, `list_models` (asks the provider's
   models API, falling back to LiteLLM's table), `list_providers`, `register_model`, `count_tokens`,
   `estimate_cost`.

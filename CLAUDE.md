@@ -20,6 +20,10 @@ visibility (`StreamPolicy`).
   and cost estimates over LiteLLM.
 - `src/deepcrew/tool_context.py` / `telemetry.py` — `get_tool_context()` for progress events from
   inside a tool; `RunTelemetry` aggregates `USAGE` and tool events.
+- `src/deepcrew/chat/` — `ChatSession` over a `ChatStore` (in-memory, SQLite, Postgres, Mongo);
+  messages form a tree so edits and regenerations are branches.
+- `src/deepcrew/context/` — `ContextManager` and compaction strategies; the unit of compaction is
+  a tool call together with its results.
 - `src/deepcrew/orchestrator.py` — `Orchestrator`: NIA (Navigator & Intelligence Allocator), the
   router LLM, picks single-agent or parallel fan-out, then `apex.py`'s `APEXSynthesizer` (APEX,
   Assembly & Precision Executor) merges parallel results.
@@ -66,7 +70,11 @@ ruff check .                          # lint
 ruff format .                         # format
 mypy src/                             # type check
 python -m build                       # build sdist + wheel
+python sonar/scan.py                  # quality scan into local SonarQube (sonar/README.md)
 ```
+
+The Postgres and Mongo chat store tests run only when `DEEPCREW_TEST_POSTGRES_URL` /
+`DEEPCREW_TEST_MONGO_URL` are set (CI provides both).
 
 CI (`.github/workflows/ci.yml`) runs lint (ruff + mypy + a version-consistency check) on Python
 3.12 and the test suite across 3.11/3.12/3.13.

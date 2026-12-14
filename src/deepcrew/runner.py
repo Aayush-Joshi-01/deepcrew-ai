@@ -6,6 +6,7 @@ import json
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import litellm
@@ -13,6 +14,8 @@ from pydantic import ValidationError
 
 from .content import extract_text
 from .exceptions import MaxTurnsError, OutputParseError, ToolError
+from .followups import FollowUpFilter
+from .followups import instruction as follow_up_instruction
 from .logging_config import elapsed_ms, get_logger
 from .models.catalog import estimate_cost, get_model_info
 from .tool_context import ToolContext, reset_tool_context, set_tool_context
@@ -36,6 +39,7 @@ async def run_agent(
     queue: asyncio.Queue[StreamEvent | None] | None = None,
     agent_id: str | None = None,
     observability: ObservabilityConfig | None = None,
+    transcript: list[dict[str, Any]] | None = None,
 ) -> AgentResult:
     """
     Run a single agent's agentic loop to completion.
@@ -65,6 +69,10 @@ async def run_agent(
         Identifier used in emitted events. Defaults to ``agent.name``.
     observability:
         Optional OpenTelemetry observability configuration.
+    transcript:
+        If provided, each completed round (an assistant message with its tool
+        results) is appended to it as the run goes, so a caller still has them
+        if the run is cancelled or fails. Not filled when ``loop_config`` is set.
 
     Returns
     -------
@@ -91,6 +99,7 @@ async def run_agent(
         queue=queue,
         agent_id=agent_id,
         observability=observability,
+        transcript=transcript,
     )
 
 
@@ -103,6 +112,7 @@ async def _run_agent_turns(
     agent_id: str | None = None,
     observability: ObservabilityConfig | None = None,
     record_episode: bool = True,
+    transcript: list[dict[str, Any]] | None = None,
 ) -> AgentResult:
     """
     The actual per-turn agentic loop (LLM call -> buffer tool calls -> execute
@@ -119,6 +129,8 @@ async def _run_agent_turns(
     agent_id = agent_id or agent.name
     if tool_defs is None:
         tool_defs = await agent.get_tool_defs()
+    if agent.context is not None:
+        tool_defs = [*tool_defs, *agent.context.tool_defs()]
 
     litellm_tools = [_tool_def_to_litellm(td) for td in tool_defs]
     tool_map = {td.name: td for td in tool_defs}
@@ -135,6 +147,10 @@ async def _run_agent_turns(
                 "content": f"Respond ONLY with JSON matching this schema: {schema_json}",
             }
         )
+
+    suggest = agent.follow_up_questions if agent.response_model is None else 0
+    if suggest > 0:
+        history.append({"role": "system", "content": follow_up_instruction(suggest)})
 
     query_text = ""
     if agent.memory or agent.episodic_memory:
@@ -190,8 +206,8 @@ async def _run_agent_turns(
             )
 
     history.extend(messages)
-    # Everything appended to history past this point was produced by this run.
-    new_from = len(history)
+    # Messages this run produces. Kept apart from history, which compaction rewrites.
+    produced: list[dict[str, Any]] = [] if transcript is None else transcript
 
     total_cost: float | None = 0.0
     call_counts: dict[str, int] = {}
@@ -199,6 +215,7 @@ async def _run_agent_turns(
     total_out = 0
     all_tool_calls: list[dict[str, Any]] = []
     final_text = ""
+    follow_ups: list[str] = []
 
     obs = observability
     from .observability import agent_span, llm_span, tool_span
@@ -232,6 +249,8 @@ async def _run_agent_turns(
                 turn=_turn + 1,
                 max_turns=agent.max_turns,
             )
+            if agent.context is not None:
+                await _fit_context(agent, history, litellm_tools, queue, agent_id)
             kwargs: dict[str, Any] = {
                 "model": agent.model,
                 "messages": history,
@@ -261,9 +280,17 @@ async def _run_agent_turns(
                         _used[0] = model
                         return litellm.acompletion(**{**_kw, "model": model})
 
-                    response = await with_retry_and_fallback(_call_model, agent, queue, agent_id)
+                    request = partial(with_retry_and_fallback, _call_model, agent, queue, agent_id)
                 else:
-                    response = await litellm.acompletion(**kwargs)
+                    request = partial(litellm.acompletion, **kwargs)
+
+                try:
+                    response = await request()
+                except litellm.ContextWindowExceededError:
+                    if agent.context is None:
+                        raise
+                    await _fit_context(agent, history, litellm_tools, queue, agent_id, force=True)
+                    response = await request()
 
             text_parts: list[str] = []
             tc_buffers: dict[int, dict[str, str]] = {}
@@ -271,6 +298,7 @@ async def _run_agent_turns(
             call_out = 0
             usage: Any = None
             ttft_ms: float | None = None
+            suggestions = FollowUpFilter(suggest) if suggest > 0 else None
 
             try:
                 async for chunk in response:
@@ -281,15 +309,10 @@ async def _run_agent_turns(
                         if ttft_ms is None and (delta.content or reasoning or delta.tool_calls):
                             ttft_ms = elapsed_ms(call_start)
                         if delta.content:
-                            text_parts.append(delta.content)
-                            if queue:
-                                await queue.put(
-                                    StreamEvent(
-                                        EventType.TEXT_DELTA,
-                                        {"chunk": delta.content},
-                                        agent_id,
-                                    )
-                                )
+                            visible = (
+                                suggestions.feed(delta.content) if suggestions else delta.content
+                            )
+                            await _emit_text(visible, text_parts, queue, agent_id)
                         if reasoning and queue:
                             await queue.put(
                                 StreamEvent(
@@ -329,6 +352,9 @@ async def _run_agent_turns(
                 await _close_stream(response)
                 raise
 
+            if suggestions:
+                await _emit_text(suggestions.flush(), text_parts, queue, agent_id)
+
             total_in += call_in
             total_out += call_out
             call_cost = estimate_cost(model_used[0], call_in, call_out, usage=usage)
@@ -350,6 +376,9 @@ async def _run_agent_turns(
                 )
 
             turn_text = "".join(text_parts)
+            if suggestions and suggestions.found:
+                turn_text = turn_text.rstrip()
+                follow_ups = suggestions.questions()
             final_text = turn_text
             log.trace(
                 "turn tokens",
@@ -388,23 +417,19 @@ async def _run_agent_turns(
                         )
                     )
 
-            history.append(
-                {
-                    "role": "assistant",
-                    "content": turn_text or None,
-                    "tool_calls": [
-                        {
-                            "id": tc["id"],
-                            "type": "function",
-                            "function": {
-                                "name": tc["name"],
-                                "arguments": json.dumps(tc["args"]),
-                            },
-                        }
-                        for tc in parsed_tcs
-                    ],
-                }
-            )
+            assistant_message: dict[str, Any] = {
+                "role": "assistant",
+                "content": turn_text or None,
+                "tool_calls": [
+                    {
+                        "id": tc["id"],
+                        "type": "function",
+                        "function": {"name": tc["name"], "arguments": json.dumps(tc["args"])},
+                    }
+                    for tc in parsed_tcs
+                ],
+            }
+            history.append(assistant_message)
 
             tool_names = [tc["name"] for tc in parsed_tcs]
             log.debug(
@@ -442,15 +467,15 @@ async def _run_agent_turns(
                 duration_ms=elapsed_ms(tools_start),
             )
 
-            for tc, (content, ok) in zip(parsed_tcs, tool_results, strict=True):
-                history.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": tc["id"],
-                        "content": content,
-                    }
-                )
+            tool_messages = [
+                {"role": "tool", "tool_call_id": tc["id"], "content": content}
+                for tc, (content, _) in zip(parsed_tcs, tool_results, strict=True)
+            ]
+            history.extend(tool_messages)
+            # Added together, so the transcript never holds a call without its result.
+            produced.extend([assistant_message, *tool_messages])
 
+            for tc, (content, ok) in zip(parsed_tcs, tool_results, strict=True):
                 # Store notable tool results in memory
                 if agent.memory and ok:
                     mem_key = f"tool:{tc['name']}:{agent_id}"
@@ -496,10 +521,13 @@ async def _run_agent_turns(
         model=agent.model,
         episodes_recalled=episodes_recalled,
         parsed=parsed_output,
-        messages=[*history[new_from:], {"role": "assistant", "content": final_text}],
+        messages=[*produced, {"role": "assistant", "content": final_text}],
         cost_usd=total_cost,
+        follow_ups=follow_ups,
     )
     if queue:
+        if follow_ups:
+            await queue.put(StreamEvent(EventType.FOLLOW_UPS, {"questions": follow_ups}, agent_id))
         await queue.put(
             StreamEvent(
                 EventType.AGENT_DONE,
@@ -582,6 +610,47 @@ def _report_cancel(
         if queue:
             queue.put_nowait(StreamEvent(EventType.CANCELLED, {}, agent_id))
         raise
+
+
+async def _emit_text(
+    text: str,
+    parts: list[str],
+    queue: asyncio.Queue[StreamEvent | None] | None,
+    agent_id: str,
+) -> None:
+    if not text:
+        return
+    parts.append(text)
+    if queue:
+        await queue.put(StreamEvent(EventType.TEXT_DELTA, {"chunk": text}, agent_id))
+
+
+async def _fit_context(
+    agent: Agent,
+    history: list[dict[str, Any]],
+    tools: list[dict[str, Any]],
+    queue: asyncio.Queue[StreamEvent | None] | None,
+    agent_id: str,
+    *,
+    force: bool = False,
+) -> None:
+    """Compact ``history`` in place; ``force`` after the provider rejected it as too long."""
+    manager = agent.context
+    assert manager is not None
+    if force:
+        result = await manager.compact(
+            history,
+            agent.model,
+            tools=tools or None,
+            queue=queue,
+            agent_id=agent_id,
+            allow_drop=True,
+        )
+    else:
+        result = await manager.prepare(
+            history, agent.model, tools=tools or None, queue=queue, agent_id=agent_id
+        )
+    history[:] = result.messages
 
 
 async def _close_stream(response: Any) -> None:

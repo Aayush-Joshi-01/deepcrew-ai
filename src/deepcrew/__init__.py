@@ -40,6 +40,14 @@ from typing import Any
 
 from .agent import Agent
 from .apex import ApexCitation, ApexConfig, APEXSynthesizer
+from .chat import (
+    ChatMessage,
+    ChatSession,
+    ChatStore,
+    Conversation,
+    InMemoryChatStore,
+    SQLiteChatStore,
+)
 from .content import (
     ContentPart,
     DocumentPart,
@@ -51,9 +59,21 @@ from .content import (
     pdf,
     user_message,
 )
+from .context import (
+    ClearOldToolResults,
+    CompactionResult,
+    CompactionStrategy,
+    ContextConfig,
+    ContextManager,
+    OffloadToolResults,
+    SlidingWindow,
+    SummarizeHistory,
+)
 from .episodic_memory import Episode, EpisodicMemory
 from .exceptions import (
+    ChatError,
     ContentError,
+    ConversationNotFoundError,
     DeepCrewError,
     DeepCrewMemoryError,
     LoopConvergedError,
@@ -114,11 +134,22 @@ __all__ = [
     "AgentResult",
     "ApexCitation",
     "ApexConfig",
+    "ChatError",
+    "ChatMessage",
+    "ChatSession",
+    "ChatStore",
+    "ClearOldToolResults",
     "CodeExecutionSkill",
+    "CompactionResult",
+    "CompactionStrategy",
     # Exceptions
     "ContentError",
     # Multimodal content
     "ContentPart",
+    "ContextConfig",
+    "ContextManager",
+    "Conversation",
+    "ConversationNotFoundError",
     "DeepCrewError",
     "DeepCrewMemoryError",
     "DocumentPart",
@@ -129,6 +160,7 @@ __all__ = [
     "FileMemoryProvider",
     "FunctionSkill",
     "ImagePart",
+    "InMemoryChatStore",
     "InMemoryProvider",
     # Logging
     "LoggingConfig",
@@ -142,12 +174,15 @@ __all__ = [
     "MemoryProvider",
     # Model catalog
     "ModelInfo",
+    "MongoChatStore",
     # Observability
     "ObservabilityConfig",
+    "OffloadToolResults",
     "Orchestrator",
     "OrchestratorResult",
     "OutputParseError",
     "PlaybookEntry",
+    "PostgresChatStore",
     "ProceduralMemory",
     # Integrations / optional-dependency providers (lazy)
     "RedisMemoryProvider",
@@ -156,16 +191,19 @@ __all__ = [
     "RouterError",
     # Telemetry
     "RunTelemetry",
+    "SQLiteChatStore",
     # Skills
     "Skill",
     "SkillError",
     "SkillRegistry",
+    "SlidingWindow",
     # Spawner
     "SpawnRequest",
     # Types
     "StreamEvent",
     # Streaming
     "StreamPolicy",
+    "SummarizeHistory",
     "SummarizeSkill",
     "TextPart",
     "ToolAllocator",
@@ -221,4 +259,8 @@ def __getattr__(name: str) -> Any:
         from .memory.redis_provider import RedisMemoryProvider
 
         return RedisMemoryProvider
+    if name in ("MongoChatStore", "PostgresChatStore"):
+        from . import chat
+
+        return getattr(chat, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

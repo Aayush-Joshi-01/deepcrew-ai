@@ -83,7 +83,7 @@ jobs:
       - name: pip-audit
         run: |
           pip install pip-audit
-          pip install -e .[otel,fastapi,redis]
+          pip install -e .[otel,fastapi,redis,postgres,mongo]
           # filelock CVEs: fixed in 4.2.1, but every current litellm pins filelock<4.0, so the
           # fix cannot be installed alongside it. Remove these ignores once litellm lifts the cap.
           pip-audit --skip-editable \
@@ -94,6 +94,19 @@ jobs:
   test:
     name: Test (py${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    # Throwaway databases for the chat store tests.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: deepcrew
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-retries 10
+      mongo:
+        image: mongo:8
+        ports: ["27017:27017"]
     strategy:
       fail-fast: false
       matrix:
@@ -105,8 +118,11 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Install dependencies
-        run: pip install -e .[dev,otel,fastapi]
+        run: pip install -e .[dev,otel,fastapi,postgres,mongo]
       - name: Run tests with coverage
+        env:
+          DEEPCREW_TEST_POSTGRES_URL: postgresql://postgres@localhost:5432/deepcrew
+          DEEPCREW_TEST_MONGO_URL: mongodb://localhost:27017
         run: pytest --cov=deepcrew --cov-report=xml
 
   live:

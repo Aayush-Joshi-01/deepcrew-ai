@@ -15,7 +15,9 @@ _TERMINAL_EVENTS: frozenset[EventType] = frozenset(
     {EventType.DONE, EventType.ERROR, EventType.CANCELLED}
 )
 
-_CHAT_EVENTS: frozenset[EventType] = frozenset({EventType.TEXT_DELTA}) | _TERMINAL_EVENTS
+_CHAT_EVENTS: frozenset[EventType] = (
+    frozenset({EventType.TEXT_DELTA, EventType.FOLLOW_UPS}) | _TERMINAL_EVENTS
+)
 
 _STANDARD_EVENTS: frozenset[EventType] = _CHAT_EVENTS | frozenset(
     {
@@ -29,6 +31,8 @@ _STANDARD_EVENTS: frozenset[EventType] = _CHAT_EVENTS | frozenset(
         EventType.SPAWN_AGENT,
         EventType.TOOL_PROGRESS,
         EventType.USAGE,
+        EventType.COMPACTION_START,
+        EventType.COMPACTION_DONE,
     }
 )
 

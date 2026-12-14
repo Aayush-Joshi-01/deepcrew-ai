@@ -64,6 +64,12 @@ otel = [
 redis = [
     "redis>=5.0.0",
 ]
+postgres = [
+    "asyncpg>=0.29",
+]
+mongo = [
+    "pymongo>=4.9",
+]
 fastapi = [
     "fastapi>=0.110",
 ]
@@ -106,5 +112,5 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 
 [[tool.mypy.overrides]]
-module = ["litellm.*", "redis.*", "opentelemetry.*", "fastapi.*", "yaml", "yaml.*", "rich.*"]
+module = ["litellm.*", "redis.*", "asyncpg.*", "pymongo.*", "opentelemetry.*", "fastapi.*", "yaml", "yaml.*", "rich.*"]
 ignore_missing_imports = true

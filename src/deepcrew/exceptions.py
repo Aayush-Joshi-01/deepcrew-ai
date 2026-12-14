@@ -43,6 +43,14 @@ class DeepCrewMemoryError(DeepCrewError):
     """Raised when a memory provider operation fails."""
 
 
+class ChatError(DeepCrewError):
+    """An invalid chat operation."""
+
+
+class ConversationNotFoundError(ChatError):
+    """The requested conversation does not exist."""
+
+
 class ContentError(DeepCrewError):
     """Raised for invalid, unreadable, oversized, or unsupported multimodal content."""
 
