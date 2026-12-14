@@ -1,0 +1,30 @@
+# Local SonarQube for deepcrew-ai. Bound to 127.0.0.1 only. See README.md.
+name: deepcrew-sonar
+
+services:
+  sonarqube:
+    image: sonarqube:community
+    ports:
+      - "127.0.0.1:9000:9000"
+    environment:
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+    volumes:
+      - data:/opt/sonarqube/data
+      - extensions:/opt/sonarqube/extensions
+      - logs:/opt/sonarqube/logs
+    restart: unless-stopped
+
+  scanner:
+    image: sonarsource/sonar-scanner-cli:latest
+    profiles: [scan]
+    depends_on: [sonarqube]
+    environment:
+      SONAR_HOST_URL: http://sonarqube:9000
+      SONAR_TOKEN: ${SONAR_TOKEN:-}
+    volumes:
+      - ..:/usr/src
+
+volumes:
+  data:
+  extensions:
+  logs:

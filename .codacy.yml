@@ -1,0 +1,4 @@
+---
+# Codacy analyses the library and its tests; the hand-written site is not code under review.
+exclude_paths:
+  - "pages/**"
