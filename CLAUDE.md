@@ -120,6 +120,8 @@ CI (`.github/workflows/ci.yml`) runs lint (ruff + black + mypy + a version-consi
   never at module import time. A bare `pip install deepcrew-ai` must always import cleanly.
 - Version is duplicated in `pyproject.toml` (`[project].version`) and
   `src/deepcrew/__init__.py` (`__version__`) — keep them in sync; CI checks this.
+- Every merge to `main` deploys the docs site, so never add an `Unreleased` section: a change that
+  needs a changelog entry bumps the version in the same pull request (CI checks).
 - The docs site is Mintlify, under `docs/` (`docs.json` + MDX). `docs/reference/` and
   `docs/changelog.mdx` are generated: run `python .github/scripts/gen_docs_reference.py` after changing
   public signatures, docstrings or `CHANGELOG.md` (CI checks). Feature pages open with a

@@ -34,6 +34,9 @@ CI fails the build if these disagree.
 - `src/deepcrew/__init__.py` → `__version__`
 
 ### 2. Update `CHANGELOG.md`
+Every merge to `main` deploys the docs site, so never add an `Unreleased` section: a change that
+needs a changelog entry bumps the version in the same pull request (CI checks).
+
 Add the new section and update the compare links at the bottom, then run
 `python .github/scripts/gen_docs_reference.py` so `docs/changelog.mdx` matches.
 

@@ -128,6 +128,9 @@ Preview with `npm i -g mint`, then `mint dev` inside `docs/`. `docs/reference/` 
   `examples/` and `SECURITY.md`.
 - **No emoji** anywhere in the documentation.
 
+Every merge to `main` deploys the docs site, so never add an `Unreleased` section: a change that
+needs a changelog entry bumps the version in the same pull request (CI checks).
+
 ## CI
 
 CI is scoped by path, so it only runs when it can actually tell you something:

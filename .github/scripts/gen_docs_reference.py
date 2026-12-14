@@ -168,6 +168,16 @@ def _changelog_page() -> dict[Path, str]:
     return {DOCS / "changelog.mdx": f"{header}\n{_escape(body)}\n"}
 
 
+def _unversioned_changelog() -> str:
+    """Every merge deploys the site, so the newest entry must be the packaged version."""
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    newest = re.search(r"^## \[([^\]]+)\]", text, re.MULTILINE)
+    if newest is None or newest[1] != deepcrew.__version__:
+        found = newest[1] if newest else "nothing"
+        return f"CHANGELOG.md must start with [{deepcrew.__version__}], found [{found}]"
+    return ""
+
+
 def main() -> int:
     pages = {**_reference_pages(), **_changelog_page()}
     if "--check" in sys.argv:
@@ -178,7 +188,10 @@ def main() -> int:
         ]
         if stale:
             print("Out of date, run .github/scripts/gen_docs_reference.py:", *stale, sep="\n  ")
-        return 1 if stale else 0
+        problem = _unversioned_changelog()
+        if problem:
+            print(problem)
+        return 1 if stale or problem else 0
     for path, content in pages.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8", newline="\n")
