@@ -526,6 +526,7 @@ additions are opt-in and fully backward compatible — an unconfigured `LoopConf
 - 37 unit tests; all passing on Python 3.13
 - 4 runnable examples
 
+[0.7.1]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.4.0...v0.6.0
