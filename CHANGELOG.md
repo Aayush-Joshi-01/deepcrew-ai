@@ -7,6 +7,12 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **License changed from MIT to AGPL-3.0-or-later**, with an author-attribution term (section
+  7(b)) in `NOTICE`. Versions up to and including 0.6.1 remain available under MIT.
+
 ## [0.6.1] — 2026-10-25 — Security fix
 
 Dependency and hardening release; no API changes.

@@ -151,4 +151,5 @@ Releases are cut by the maintainer. See [RELEASE.md](RELEASE.md) for the procedu
 ## Licence
 
 By contributing, you agree that your contributions are licensed under the
-[MIT License](LICENSE) that covers this project.
+[GNU AGPL v3 or later](LICENSE) that covers this project, and you grant the maintainer the right
+to also license them under other terms, including commercial licenses.

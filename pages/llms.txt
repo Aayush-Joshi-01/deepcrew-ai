@@ -7,7 +7,7 @@
 > (Navigator & Intelligence Allocator), and true token streaming with selectable event
 > visibility (StreamPolicy).
 > Every advanced feature is opt-in and backward compatible. Install: `pip install deepcrew-ai`
-> (Python 3.11+). Repository: https://github.com/Aayush-Joshi-01/deepcrew-ai — License: MIT.
+> (Python 3.11+). Repository: https://github.com/Aayush-Joshi-01/deepcrew-ai — License: AGPL-3.0-or-later (0.6.1 and earlier: MIT).
 
 Canonical documentation: https://deepcrew-ai.aayushjoshi.dev
 

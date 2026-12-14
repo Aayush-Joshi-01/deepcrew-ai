@@ -13,7 +13,7 @@ pip install deepcrew-ai
 [![PyPI](https://img.shields.io/pypi/v/deepcrew-ai)](https://pypi.org/project/deepcrew-ai)
 [![Python](https://img.shields.io/pypi/pyversions/deepcrew-ai)](https://pypi.org/project/deepcrew-ai)
 [![CI](https://github.com/Aayush-Joshi-01/deepcrew-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Aayush-Joshi-01/deepcrew-ai/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
 **Full docs:** [deepcrew-ai.aayushjoshi.dev](https://deepcrew-ai.aayushjoshi.dev) · [Features guide](https://deepcrew-ai.aayushjoshi.dev/features.html) · [Examples](https://deepcrew-ai.aayushjoshi.dev/examples.html) · [Migrating from CrewAI/ADK](https://deepcrew-ai.aayushjoshi.dev/guides/migration.html)
 
@@ -971,4 +971,11 @@ Full documentation at **[deepcrew-ai.aayushjoshi.dev](https://deepcrew-ai.aayush
 
 ## License
 
-MIT
+[GNU AGPL v3 or later](LICENSE), with an attribution term in [NOTICE](NOTICE). If you distribute
+deepcrew-ai, or let users interact over a network with a modified version, you must offer them the
+corresponding source under the same license.
+
+Versions up to and including 0.6.1 were released under the MIT License.
+
+If you use deepcrew-ai, please tell us by [opening an issue](https://github.com/Aayush-Joshi-01/deepcrew-ai/issues).
+For a commercial license without the AGPL obligations, get in touch the same way.
