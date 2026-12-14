@@ -6,7 +6,7 @@ description: "Signatures and docstrings for code execution."
 ## CodeExecutionConfig
 
 ```python
-class CodeExecutionConfig(factory: Callable[[], Sandbox] = <class deepcrew.sandbox.docker.DockerSandbox>, sandbox: Sandbox | None = None, manager: SandboxManager | None = None, session_key: str = default) -> None
+class CodeExecutionConfig(factory: Callable[[], Sandbox] = <class 'deepcrew.sandbox.docker.DockerSandbox'>, sandbox: Sandbox | None = None, manager: SandboxManager | None = None, session_key: str = 'default') -> None
 ```
 
 ```text
@@ -43,13 +43,13 @@ async def run_python(self, code: str, *, timeout: float | None = None, on_output
 async def install(self, packages: list[str], *, on_output: OutputHandler | None = None) -> ExecResult
 async def write_file(self, path: str, content: str) -> None
 async def read_file(self, path: str) -> str
-async def list_files(self, path: str = .) -> list[str]
+async def list_files(self, path: str = '.') -> list[str]
 ```
 
 ## DockerSandbox
 
 ```python
-class DockerSandbox(image: str = python:3.12-slim, *, network: bool = False, limits: DockerLimits | None = None, timeout: float = 60.0, max_output_chars: int = 30000) -> None
+class DockerSandbox(image: str = 'python:3.12-slim', *, network: bool = False, limits: DockerLimits | None = None, timeout: float = 60.0, max_output_chars: int = 30000) -> None
 ```
 
 ```text
@@ -69,7 +69,7 @@ def run_args(self) -> list[str]
 ## DockerLimits
 
 ```python
-class DockerLimits(memory: str = 512m, cpus: float = 1.0, pids: int = 128, user: str = 1000:1000) -> None
+class DockerLimits(memory: str = '512m', cpus: float = 1.0, pids: int = 128, user: str = '1000:1000') -> None
 ```
 
 ```text
@@ -131,7 +131,7 @@ async def close_all(self) -> None
 ## ExecResult
 
 ```python
-class ExecResult(stdout: str = , stderr: str = , exit_code: int = 0, timed_out: bool = False) -> None
+class ExecResult(stdout: str = '', stderr: str = '', exit_code: int = 0, timed_out: bool = False) -> None
 ```
 
 ```text

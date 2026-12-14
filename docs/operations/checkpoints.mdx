@@ -70,4 +70,4 @@ await resume_agent(agent, new_run, checkpointer=checkpointer)
 
 Workflows accept the same arguments; see [Workflows](/multi-agent/workflows).
 
-<Warning>Checkpoints hold the whole conversation, including tool arguments and results. Protect them like chat history. API keys are not stored.</Warning>
+<Warning>Checkpoints hold the whole conversation, including tool arguments and results. Protect them like chat history. The library does not save your agent's configuration or API key settings, but any secret that appears in a message, a tool argument or a tool result is stored as it is.</Warning>

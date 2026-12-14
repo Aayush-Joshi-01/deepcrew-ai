@@ -6,7 +6,7 @@ description: "Signatures and docstrings for multi-agent."
 ## Orchestrator
 
 ```python
-class Orchestrator(agents: list[Agent], router_model: str = openai/gpt-4o-mini, synthesizer_model: str | None = None, apex_model: str | None = None, apex_config: ApexConfig | None = None, router_system_prompt: str | None = None, synthesizer_system_prompt: str | None = None, max_parallel_agents: int = 5, global_tools: list[ToolDef] | None = None, enable_spawn: bool = False, max_spawn_depth: int = 2, spawn_complexity_check: Verifier | None = None) -> None
+class Orchestrator(agents: list[Agent], router_model: str = 'openai/gpt-4o-mini', synthesizer_model: str | None = None, apex_model: str | None = None, apex_config: ApexConfig | None = None, router_system_prompt: str | None = None, synthesizer_system_prompt: str | None = None, max_parallel_agents: int = 5, global_tools: list[ToolDef] | None = None, enable_spawn: bool = False, max_spawn_depth: int = 2, spawn_complexity_check: Verifier | None = None) -> None
 ```
 
 ```text
@@ -115,7 +115,7 @@ Example
 ```
 
 ```python
-def add_agent(self, name: str, agent: Agent, task: str | Callable[[dict[str, Any]], str] = {input}) -> WorkflowBuilder
+def add_agent(self, name: str, agent: Agent, task: str | Callable[[dict[str, Any]], str] = '{input}') -> WorkflowBuilder
 def then(self, predecessor: str, successor: str) -> WorkflowBuilder
 async def run(self, initial_input: str, context: dict[str, Any] | None = None, *, checkpointer: Checkpointer | None = None, run_id: str | None = None) -> WorkflowResult
 def stream(self, initial_input: str, context: dict[str, Any] | None = None, *, policy: StreamPolicy | None = None, checkpointer: Checkpointer | None = None, run_id: str | None = None) -> AsyncGenerator[StreamEvent, None]
@@ -172,7 +172,7 @@ A fact attributed to a specific agent.
 ## LoopConfig
 
 ```python
-class LoopConfig(max_iterations: int = 5, convergence_fn: Callable[[AgentResult], bool] | None = None, stop_condition: Callable[[AgentResult], bool] | None = None, refine_prompt: str = Your previous answer was not yet complete or sufficiently accurate. Please refine and improve it., verifier: Verifier | None = None, procedural_memory: ProceduralMemory | None = None, task_tag: str | None = None, episodic_memory: EpisodicMemory | None = None, adaptive: bool = False, min_improvement: float = 0.02, plateau_patience: int = 2, branches: int = 1, auto_extract_skill: bool = False, skill_confidence_threshold: float = 0.85) -> None
+class LoopConfig(max_iterations: int = 5, convergence_fn: Callable[[AgentResult], bool] | None = None, stop_condition: Callable[[AgentResult], bool] | None = None, refine_prompt: str = 'Your previous answer was not yet complete or sufficiently accurate. Please refine and improve it.', verifier: Verifier | None = None, procedural_memory: ProceduralMemory | None = None, task_tag: str | None = None, episodic_memory: EpisodicMemory | None = None, adaptive: bool = False, min_improvement: float = 0.02, plateau_patience: int = 2, branches: int = 1, auto_extract_skill: bool = False, skill_confidence_threshold: float = 0.85) -> None
 ```
 
 ```text
@@ -244,7 +244,7 @@ Configuration for the :class:`Verifier`.
 ## VerifierFeedback
 
 ```python
-class VerifierFeedback(score: float, issues: list[str] = <factory>, suggestion: str = , converged: bool = False) -> None
+class VerifierFeedback(score: float, issues: list[str] = <factory>, suggestion: str = '', converged: bool = False) -> None
 ```
 
 ```text
@@ -264,7 +264,7 @@ Parameters for dynamically spawning a sub-agent.
 ## spawn_agent
 
 ```python
-async spawn_agent(request: SpawnRequest, all_tool_defs: list[ToolDef], parent_queue: asyncio.Queue[StreamEvent | None] | None = None, router_model: str = openai/gpt-4o-mini, parent_agent_id: str = parent, max_depth: int = 2, complexity_check: Verifier | None = None) -> AgentResult
+async spawn_agent(request: SpawnRequest, all_tool_defs: list[ToolDef], parent_queue: asyncio.Queue[StreamEvent | None] | None = None, router_model: str = 'openai/gpt-4o-mini', parent_agent_id: str = 'parent', max_depth: int = 2, complexity_check: Verifier | None = None) -> AgentResult
 ```
 
 ```text

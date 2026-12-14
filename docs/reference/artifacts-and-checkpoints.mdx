@@ -6,7 +6,7 @@ description: "Signatures and docstrings for artifacts and checkpoints."
 ## Artifact
 
 ```python
-class Artifact(id: str, content: str, title: str = , kind: str = text, language: str = , version: int = 1, created_at: float = <factory>) -> None
+class Artifact(id: str, content: str, title: str = '', kind: str = 'text', language: str = '', version: int = 1, created_at: float = <factory>) -> None
 ```
 
 ```text
@@ -32,7 +32,7 @@ async def get(self, artifact_id: str, version: int | None = None) -> Artifact | 
 async def list_artifacts(self) -> list[Artifact]
 def scoped(self, namespace: str) -> ArtifactStore
 async def versions(self, artifact_id: str) -> list[Artifact]
-async def save(self, artifact_id: str, content: str, *, title: str = , kind: str = , language: str = ) -> Artifact
+async def save(self, artifact_id: str, content: str, *, title: str = '', kind: str = '', language: str = '') -> Artifact
 async def replace(self, artifact_id: str, old: str, new: str) -> Artifact
 ```
 
@@ -73,7 +73,7 @@ def scoped(self, namespace: str) -> ArtifactStore
 ## Checkpoint
 
 ```python
-class Checkpoint(run_id: str, state: dict[str, Any], status: str = running, step: int = 0, parent_id: str | None = None, id: str = <factory>, created_at: float = <factory>) -> None
+class Checkpoint(run_id: str, state: dict[str, Any], status: str = 'running', step: int = 0, parent_id: str | None = None, id: str = <factory>, created_at: float = <factory>) -> None
 ```
 
 ```text

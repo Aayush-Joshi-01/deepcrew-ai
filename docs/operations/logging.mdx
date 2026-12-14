@@ -55,8 +55,8 @@ configure_logging(level="DEBUG", format="json")
 ```python
 from deepcrew import LoggingConfig, configure_logging
 
-with open("agent.log", "a", encoding="utf-8") as handle:
-    configure_logging(LoggingConfig(level="DEBUG", format="json", stream=handle))
+handle = open("agent.log", "a", encoding="utf-8")  # stays open while logging
+configure_logging(LoggingConfig(level="DEBUG", format="json", stream=handle))
 ```
 
 Calling again replaces the handler; it does not add another.

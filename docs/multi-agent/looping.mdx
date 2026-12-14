@@ -85,6 +85,12 @@ from deepcrew import SkillRegistry
 agent = Agent(name="next", model="openai/gpt-4o-mini", skills=SkillRegistry.list_all())
 ```
 
+The skill re-runs the agent with its `name`, `model`, `system_prompt`, `tools`, `mcps`, `skills`, `max_turns`, `temperature`, `max_tokens` and `extra_params`. Nothing else is copied.
+
+<Warning>
+`hooks` and `guardrails` are not copied: a distilled skill calls its tools without `approve_tool`. Do not enable `auto_extract_skill` for agents whose tools need approval.
+</Warning>
+
 The registry lives in memory for the life of the process.
 
 ## Events

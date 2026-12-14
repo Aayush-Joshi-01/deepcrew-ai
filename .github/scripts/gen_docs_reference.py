@@ -76,14 +76,34 @@ SECTIONS = {
 }
 
 
+class _Source:
+    """An annotation written as it appears in the source, without quotes."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def __repr__(self) -> str:
+        return self.text
+
+
+def _unquoted(annotation: object) -> object:
+    return _Source(annotation) if isinstance(annotation, str) else annotation
+
+
 def _signature(obj: object) -> str:
     try:
-        text = str(inspect.signature(obj))  # type: ignore[arg-type]
+        signature = inspect.signature(obj)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return ""
-    # Drop memory addresses and quoting that differ between runs or add noise.
-    text = re.sub(r" at 0x[0-9a-fA-F]+", "", text)
-    return text.replace("'", "").replace('"', "")
+    # Postponed annotations are strings; string defaults must keep their quotes.
+    signature = signature.replace(
+        parameters=[
+            p.replace(annotation=_unquoted(p.annotation)) for p in signature.parameters.values()
+        ],
+        return_annotation=_unquoted(signature.return_annotation),
+    )
+    # Drop memory addresses, which differ between runs.
+    return re.sub(r" at 0x[0-9a-fA-F]+", "", str(signature))
 
 
 def _methods(cls: type) -> list[str]:

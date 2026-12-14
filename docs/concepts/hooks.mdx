@@ -60,7 +60,7 @@ All are optional async callables.
 - `approve_tool` **fails closed**: if it raises, the call is denied.
 - Other hooks that raise are logged and ignored.
 - Calls from one reply are approved concurrently. If you prompt a person, serialise with an `asyncio.Lock`.
-- It covers every tool, including MCP, skills, code execution and artifacts.
+- It covers every tool of the agent, including MCP, skills, code execution and artifacts. [Spawned sub-agents](/multi-agent/spawning) and [distilled skills](/multi-agent/looping) do not inherit hooks.
 
 ## Approval from a web client
 
@@ -68,12 +68,13 @@ Wait on a future that your API endpoint resolves:
 
 ```python
 import asyncio
+import uuid
 
 pending: dict[str, asyncio.Future] = {}
 
 
 async def approve(tool_name: str, args: dict) -> bool:
-    request_id = f"{tool_name}-{len(pending)}"
+    request_id = uuid.uuid4().hex
     pending[request_id] = asyncio.get_running_loop().create_future()
     await notify_client(request_id, tool_name, args)
     try:

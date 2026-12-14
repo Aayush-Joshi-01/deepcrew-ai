@@ -15,9 +15,11 @@ A `ChatStore` is where `ChatSession` keeps conversations.
 Tables, collections and indexes are created on first use.
 
 ```python
+import os
+
 from deepcrew import ChatSession, MongoChatStore, PostgresChatStore
 
-postgres = PostgresChatStore("postgresql://user:password@localhost/app")
+postgres = PostgresChatStore(os.environ["DATABASE_URL"])
 mongo = MongoChatStore("mongodb://localhost:27017", database_name="app")
 
 chat = ChatSession(agent, postgres)

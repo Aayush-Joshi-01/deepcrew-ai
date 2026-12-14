@@ -6,7 +6,7 @@ description: "Signatures and docstrings for agents and runs."
 ## Agent
 
 ```python
-class Agent(name: str, model: str, system_prompt: str = , mcps: list[MCPClient] = <factory>, tools: list[Callable[..., Any]] = <factory>, max_turns: int = 10, max_identical_tool_calls: int | None = None, temperature: float | None = None, max_tokens: int | None = None, extra_params: dict[str, Any] = <factory>, retry_policy: RetryPolicy | None = None, fallback_chain: FallbackChain | None = None, memory: MemoryProvider | None = None, loop_config: LoopConfig | None = None, skills: list[Skill] = <factory>, procedural_memory: ProceduralMemory | None = None, procedural_task_tag: str | None = None, episodic_memory: EpisodicMemory | None = None, response_model: type[BaseModel] | None = None, hooks: AgentHooks | None = None, context: ContextManager | None = None, follow_up_questions: int = 0, artifacts: ArtifactStore | None = None, code_execution: CodeExecutionConfig | None = None, guardrails: Guardrails | None = None, planning: PlanningConfig | None = None, knowledge: Knowledge | None = None) -> None
+class Agent(name: str, model: str, system_prompt: str = '', mcps: list[MCPClient] = <factory>, tools: list[Callable[..., Any]] = <factory>, max_turns: int = 10, max_identical_tool_calls: int | None = None, temperature: float | None = None, max_tokens: int | None = None, extra_params: dict[str, Any] = <factory>, retry_policy: RetryPolicy | None = None, fallback_chain: FallbackChain | None = None, memory: MemoryProvider | None = None, loop_config: LoopConfig | None = None, skills: list[Skill] = <factory>, procedural_memory: ProceduralMemory | None = None, procedural_task_tag: str | None = None, episodic_memory: EpisodicMemory | None = None, response_model: type[BaseModel] | None = None, hooks: AgentHooks | None = None, context: ContextManager | None = None, follow_up_questions: int = 0, artifacts: ArtifactStore | None = None, code_execution: CodeExecutionConfig | None = None, guardrails: Guardrails | None = None, planning: PlanningConfig | None = None, knowledge: Knowledge | None = None) -> None
 ```
 
 ```text
@@ -240,7 +240,7 @@ Ordered list of model strings to try when all retries for the current model fail
 ## AgentResult
 
 ```python
-class AgentResult(agent_id: str, text: str, tool_calls: list[dict[str, Any]] = <factory>, input_tokens: int = 0, output_tokens: int = 0, model: str = , confidence: float | None = None, loop_iterations: int = 0, episodes_recalled: int = 0, parsed: Any | None = None, messages: list[dict[str, Any]] = <factory>, cost_usd: float | None = None, follow_ups: list[str] = <factory>) -> None
+class AgentResult(agent_id: str, text: str, tool_calls: list[dict[str, Any]] = <factory>, input_tokens: int = 0, output_tokens: int = 0, model: str = '', confidence: float | None = None, loop_iterations: int = 0, episodes_recalled: int = 0, parsed: Any | None = None, messages: list[dict[str, Any]] = <factory>, cost_usd: float | None = None, follow_ups: list[str] = <factory>) -> None
 ```
 
 ```text
@@ -268,7 +268,7 @@ Identifies the tool call currently executing and where its events go.
 ```
 
 ```python
-def emit(self, data: dict[str, Any], event: EventType = <EventType.TOOL_PROGRESS: tool_progress>) -> None
+def emit(self, data: dict[str, Any], event: EventType = <EventType.TOOL_PROGRESS: 'tool_progress'>) -> None
 ```
 
 ## fn_to_tool_def
@@ -370,7 +370,7 @@ async def execute(self, query: str, max_results: int = 5, **_: Any) -> str
 ## SummarizeSkill
 
 ```python
-class SummarizeSkill(model: str = openai/gpt-4o-mini) -> None
+class SummarizeSkill(model: str = 'openai/gpt-4o-mini') -> None
 ```
 
 ```text
@@ -396,5 +396,5 @@ isolate it.
 ```
 
 ```python
-async def execute(self, code: str, language: str = python, **_: Any) -> str
+async def execute(self, code: str, language: str = 'python', **_: Any) -> str
 ```

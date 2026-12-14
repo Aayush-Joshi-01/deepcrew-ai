@@ -24,7 +24,7 @@ async def history(self, conversation_id: str) -> list[ChatMessage]
 async def siblings(self, conversation_id: str, message_id: str) -> list[ChatMessage]
 async def switch_branch(self, conversation_id: str, message_id: str) -> Conversation
 async def fork(self, conversation_id: str, message_id: str) -> Conversation
-async def export(self, conversation_id: str, fmt: str = markdown) -> str
+async def export(self, conversation_id: str, fmt: str = 'markdown') -> str
 def stream(self, conversation_id: str, content: str, *, attachments: list[ContentPart] | None = None, policy: StreamPolicy | None = None) -> AsyncGenerator[StreamEvent, None]
 def edit(self, conversation_id: str, message_id: str, content: str, *, policy: StreamPolicy | None = None) -> AsyncGenerator[StreamEvent, None]
 def regenerate(self, conversation_id: str, *, policy: StreamPolicy | None = None) -> AsyncGenerator[StreamEvent, None]
@@ -45,7 +45,7 @@ One chat thread. ``head_id`` is the last message of the branch being shown.
 ## ChatMessage
 
 ```python
-class ChatMessage(conversation_id: str, message: dict[str, Any], parent_id: str | None = None, kind: Literal[message, summary] = message, id: str = <factory>, created_at: float = <factory>, metadata: dict[str, Any] = <factory>) -> None
+class ChatMessage(conversation_id: str, message: dict[str, Any], parent_id: str | None = None, kind: Literal['message', 'summary'] = 'message', id: str = <factory>, created_at: float = <factory>, metadata: dict[str, Any] = <factory>) -> None
 ```
 
 ```text
@@ -139,7 +139,7 @@ async def aclose(self) -> None
 ## MongoChatStore
 
 ```python
-class MongoChatStore(url: str | None = None, *, database_name: str = deepcrew, database: Any | None = None) -> None
+class MongoChatStore(url: str | None = None, *, database_name: str = 'deepcrew', database: Any | None = None) -> None
 ```
 
 ```text
@@ -171,8 +171,8 @@ Applies compaction strategies in order until the history fits.
 ```python
 def tool_defs(self) -> list[ToolDef]
 def budget(self, model: str) -> int | None
-async def prepare(self, messages: list[Message], model: str, *, tools: list[dict[str, Any]] | None = None, queue: asyncio.Queue[StreamEvent | None] | None = None, agent_id: str = ) -> CompactionResult
-async def compact(self, messages: list[Message], model: str, *, tools: list[dict[str, Any]] | None = None, queue: asyncio.Queue[StreamEvent | None] | None = None, agent_id: str = , allow_drop: bool = False) -> CompactionResult
+async def prepare(self, messages: list[Message], model: str, *, tools: list[dict[str, Any]] | None = None, queue: asyncio.Queue[StreamEvent | None] | None = None, agent_id: str = '') -> CompactionResult
+async def compact(self, messages: list[Message], model: str, *, tools: list[dict[str, Any]] | None = None, queue: asyncio.Queue[StreamEvent | None] | None = None, agent_id: str = '', allow_drop: bool = False) -> CompactionResult
 ```
 
 ## ContextConfig

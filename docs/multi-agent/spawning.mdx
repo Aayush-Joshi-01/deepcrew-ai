@@ -48,6 +48,10 @@ result = await orchestrator.run("Compare three vector databases.")
 
 The sub-agent gets the tools a selector picks from `global_tools`, runs, and its text is returned to the parent. It does not see the parent's conversation or attachments, so the task must be self-contained.
 
+<Warning>
+Sub-agents do not inherit the parent's `hooks`, so `approve_tool` is not asked for their tool calls. Put only tools in `global_tools` that are safe to run without approval.
+</Warning>
+
 ## Depth
 
 `max_spawn_depth` is a hard ceiling. With `2`, agents spawned at the top level may spawn one more level. `spawn_complexity_check=Verifier()` additionally asks a model whether a task is worth splitting before giving a sub-agent its own spawn tool.
@@ -74,7 +78,7 @@ result = await spawn_agent(request, all_tools)
 | `SpawnRequest` field | Default | Meaning |
 |---|---|---|
 | `task` | required | The work. |
-| `tools` | `[]` | Restrict to these tool names. |
+| `tools` | `[]` | Preferred tool names. Narrows the selector's choice; if none of them was selected, the whole selection is used. Not a security boundary. |
 | `model` | `None` | Override the model. |
 | `system_prompt` | `None` | Override the prompt. |
 | `max_turns` | `5` | Turn limit. |

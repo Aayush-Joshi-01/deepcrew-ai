@@ -57,7 +57,7 @@ async def clear(self) -> None
 ## RedisMemoryProvider
 
 ```python
-class RedisMemoryProvider(url: str = redis://localhost:6379/0, *, prefix: str = deepcrew:, client: Any | None = None) -> None
+class RedisMemoryProvider(url: str = 'redis://localhost:6379/0', *, prefix: str = 'deepcrew:', client: Any | None = None) -> None
 ```
 
 ```text
@@ -79,7 +79,7 @@ async def aclose(self) -> None
 ## EpisodicMemory
 
 ```python
-class EpisodicMemory(backend: MemoryProvider, *, namespace: str = default, max_episodes: int = 100, recall_k: int = 3, reflect_model: str | None = None) -> None
+class EpisodicMemory(backend: MemoryProvider, *, namespace: str = 'default', max_episodes: int = 100, recall_k: int = 3, reflect_model: str | None = None) -> None
 ```
 
 ```text
@@ -113,7 +113,7 @@ async def clear(self) -> None
 ## Episode
 
 ```python
-class Episode(query: str, response: str, outcome: Outcome = unknown, score: float | None = None, tools_used: list[str] = <factory>, reflection: str | None = None, tags: list[str] = <factory>, timestamp: str = , agent_id: str = ) -> None
+class Episode(query: str, response: str, outcome: Outcome = 'unknown', score: float | None = None, tools_used: list[str] = <factory>, reflection: str | None = None, tags: list[str] = <factory>, timestamp: str = '', agent_id: str = '') -> None
 ```
 
 ```text
@@ -148,7 +148,7 @@ async def curate(self, task_tag: str, feedback: VerifierFeedback, trajectory: li
 ## PlaybookEntry
 
 ```python
-class PlaybookEntry(content: str, kind: Literal[helpful, harmful], uses: int = 0, last_score: float | None = None) -> None
+class PlaybookEntry(content: str, kind: Literal['helpful', 'harmful'], uses: int = 0, last_score: float | None = None) -> None
 ```
 
 ```text
@@ -269,7 +269,7 @@ def to_block(self) -> dict
 ## DocumentPart
 
 ```python
-class DocumentPart(data_url: str, filename: str = document.pdf) -> None
+class DocumentPart(data_url: str, filename: str = 'document.pdf') -> None
 ```
 
 ```text
