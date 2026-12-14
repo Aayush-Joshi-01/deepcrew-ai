@@ -33,7 +33,7 @@ Run the full check suite exactly as CI does:
 ruff check .
 black --check .
 mypy src/
-pytest
+pytest          # runs in parallel; add -n 0 to debug serially
 ```
 
 `black .` (without `--check`) will fix formatting for you.

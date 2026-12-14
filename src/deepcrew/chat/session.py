@@ -333,8 +333,11 @@ class ChatSession:
         return result
 
     def _agent_for(self, conversation: Conversation) -> Agent:
+        # Each conversation gets its own artifacts.
+        artifacts = self.agent.artifacts
         return dataclasses.replace(
             self.agent,
+            artifacts=artifacts.scoped(conversation.id) if artifacts else None,
             model=conversation.model or self.agent.model,
             system_prompt=conversation.system_prompt or self.agent.system_prompt,
             context=self.context,

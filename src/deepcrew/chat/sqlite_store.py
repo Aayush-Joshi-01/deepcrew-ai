@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import sqlite3
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
 
 from deepcrew.chat.models import ChatMessage, Conversation
 from deepcrew.chat.store import ChatStore, escape_like
 from deepcrew.content import extract_text
+from deepcrew.sqlite_db import SQLiteDatabase
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS conversations (
@@ -32,32 +29,11 @@ class SQLiteChatStore(ChatStore):
     """Durable store in a single database file."""
 
     def __init__(self, path: str | Path) -> None:
-        self._path = Path(path)
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
-            db.executescript(_SCHEMA)
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        # One short-lived connection per operation keeps it safe across threads.
-        db = sqlite3.connect(self._path, timeout=30)
-        db.row_factory = sqlite3.Row
-        try:
-            with db:
-                yield db
-        finally:
-            db.close()
-
-    def _execute(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
-        with self._connect() as db:
-            return db.execute(sql, params).fetchall()
-
-    async def _query(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
-        return await asyncio.to_thread(self._execute, sql, params)
+        self._db = SQLiteDatabase(path, _SCHEMA)
 
     async def save_conversation(self, conversation: Conversation) -> None:
         c = conversation
-        await self._query(
+        await self._db.query(
             "INSERT OR REPLACE INTO conversations VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 c.id,
@@ -72,14 +48,14 @@ class SQLiteChatStore(ChatStore):
         )
 
     async def get_conversation(self, conversation_id: str) -> Conversation | None:
-        rows = await self._query("SELECT * FROM conversations WHERE id = ?", (conversation_id,))
+        rows = await self._db.query("SELECT * FROM conversations WHERE id = ?", (conversation_id,))
         return _conversation(rows[0]) if rows else None
 
     async def list_conversations(
         self, query: str | None = None, limit: int = 50, offset: int = 0
     ) -> list[Conversation]:
         like = f"%{escape_like(query or '')}%"
-        rows = await self._query(
+        rows = await self._db.query(
             "SELECT * FROM conversations c WHERE ? = '%%' "
             "OR c.title LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM messages m "
             "WHERE m.conversation_id = c.id AND m.text LIKE ? ESCAPE '\\') "
@@ -89,12 +65,12 @@ class SQLiteChatStore(ChatStore):
         return [_conversation(r) for r in rows]
 
     async def delete_conversation(self, conversation_id: str) -> None:
-        await self._query("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
-        await self._query("DELETE FROM conversations WHERE id = ?", (conversation_id,))
+        await self._db.query("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
+        await self._db.query("DELETE FROM conversations WHERE id = ?", (conversation_id,))
 
     async def add_message(self, message: ChatMessage) -> None:
         m = message
-        await self._query(
+        await self._db.query(
             "INSERT INTO messages (id, conversation_id, parent_id, kind, message, text, "
             "created_at, metadata) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
@@ -110,7 +86,7 @@ class SQLiteChatStore(ChatStore):
         )
 
     async def get_messages(self, conversation_id: str) -> list[ChatMessage]:
-        rows = await self._query(
+        rows = await self._db.query(
             "SELECT * FROM messages WHERE conversation_id = ? ORDER BY seq", (conversation_id,)
         )
         return [

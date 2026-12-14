@@ -55,3 +55,6 @@ settings.local.json
 /impeccable/
 /plans/
 /scripts/
+
+# Local run data written by the examples
+.deepcrew/

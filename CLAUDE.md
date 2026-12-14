@@ -27,6 +27,10 @@ visibility (`StreamPolicy`).
   inside a tool; `RunTelemetry` aggregates `USAGE` and tool events.
 - `src/deepcrew/chat/` — `ChatSession` over a `ChatStore` (in-memory, SQLite, Postgres, Mongo);
   messages form a tree so edits and regenerations are branches.
+- `src/deepcrew/artifacts/` — `ArtifactStore` (in-memory, filesystem) and the model's three
+  artifact tools; `Agent(artifacts=...)`, scoped per conversation by `ChatSession`.
+- `src/deepcrew/checkpoint/` — `Checkpointer` (in-memory, SQLite) and `RunRecorder`; the engine
+  saves after each reply and tool result, `runner.resume_agent` continues a run.
 - `src/deepcrew/context/` — `ContextManager` and compaction strategies; the unit of compaction is
   a tool call together with its results.
 - `src/deepcrew/orchestrator.py` — `Orchestrator`: NIA (Navigator & Intelligence Allocator), the
@@ -69,7 +73,7 @@ visibility (`StreamPolicy`).
 
 ```
 pip install -e .[dev,otel,fastapi,log]   # editable install with dev/otel/fastapi/log extras
-pytest                                # run the test suite
+pytest                                # run the test suite in parallel (-n 0 for serial)
 pytest --cov=deepcrew --cov-report=xml
 ruff check .                          # lint
 black .                               # format

@@ -9,10 +9,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from deepcrew.agent import Agent
-from deepcrew.exceptions import WorkflowError
+from deepcrew.checkpoint import Checkpoint, Checkpointer
+from deepcrew.exceptions import CheckpointError, WorkflowError
 from deepcrew.logging_config import elapsed_ms, get_logger
 from deepcrew.observability import ObservabilityConfig, workflow_step_span
-from deepcrew.runner import run_agent
+from deepcrew.runner import resume_agent, run_agent
 from deepcrew.stream import StreamPolicy, filter_stream, make_error_event, queue_to_stream
 from deepcrew.types import AgentResult, EventType, StreamEvent, WorkflowResult
 
@@ -24,6 +25,31 @@ class _WorkflowNode:
     name: str
     agent: Agent
     task_template: str | Callable[[dict[str, Any]], str]
+
+
+@dataclass
+class _Checkpoints:
+    """Where a resumable workflow run keeps its state: one agent run per node."""
+
+    checkpointer: Checkpointer
+    run_id: str
+
+    @classmethod
+    async def open(
+        cls, checkpointer: Checkpointer | None, run_id: str | None, initial_input: str
+    ) -> _Checkpoints | None:
+        """Start or rejoin a run; None without a checkpointer."""
+        if checkpointer is None:
+            return None
+        if not run_id:
+            raise CheckpointError("Pass run_id with a checkpointer, so the run can be resumed.")
+        first = await checkpointer.latest(run_id)
+        if first is None:
+            state = {"workflow_input": initial_input}
+            await checkpointer.save(Checkpoint(run_id=run_id, state=state))
+        elif first.state.get("workflow_input") != initial_input:
+            raise CheckpointError(f"Run {run_id!r} was started with a different input.")
+        return cls(checkpointer, run_id)
 
 
 class WorkflowBuilder:
@@ -113,17 +139,30 @@ class WorkflowBuilder:
         self,
         initial_input: str,
         context: dict[str, Any] | None = None,  # pylint: disable=unused-argument  # reserved
+        *,
+        checkpointer: Checkpointer | None = None,
+        run_id: str | None = None,
     ) -> WorkflowResult:
-        """Execute the workflow and return the complete result."""
+        """
+        Execute the workflow and return the complete result.
+
+        With ``checkpointer`` and ``run_id``, calling this again after a failure
+        or restart continues the same run: finished nodes return their saved
+        answers and an interrupted node resumes where it stopped.
+        """
         self._validate()
+        checkpoints = await _Checkpoints.open(checkpointer, run_id, initial_input)
         levels = _topological_levels(self._nodes, self._deps)
         outputs: dict[str, AgentResult] = {}
-        total_in = total_out = 0
 
         for level in levels:
             tasks = [
                 _run_node(
-                    self._nodes[name], initial_input, outputs, observability=self._observability
+                    self._nodes[name],
+                    initial_input,
+                    outputs,
+                    observability=self._observability,
+                    checkpoints=checkpoints,
                 )
                 for name in level
             ]
@@ -132,15 +171,13 @@ class WorkflowBuilder:
                 if isinstance(result, BaseException):
                     raise result
                 outputs[name] = result
-                total_in += result.input_tokens
-                total_out += result.output_tokens
 
         sink = _find_sink(self._nodes, self._deps)
         return WorkflowResult(
             outputs=outputs,
             final_output=outputs.get(sink) if sink else None,
-            total_input_tokens=total_in,
-            total_output_tokens=total_out,
+            total_input_tokens=sum(r.input_tokens for r in outputs.values()),
+            total_output_tokens=sum(r.output_tokens for r in outputs.values()),
         )
 
     def stream(
@@ -149,16 +186,18 @@ class WorkflowBuilder:
         context: dict[str, Any] | None = None,  # pylint: disable=unused-argument  # reserved
         *,
         policy: StreamPolicy | None = None,
+        checkpointer: Checkpointer | None = None,
+        run_id: str | None = None,
     ) -> AsyncGenerator[StreamEvent, None]:
         """Execute the workflow, streaming events in real time.
 
         ``policy`` filters which event types are yielded (see
         :class:`StreamPolicy`); it is a view over the stream only and never
-        affects execution.
+        affects execution. ``checkpointer`` and ``run_id`` work as in :meth:`run`.
         """
         self._validate()
         queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
-        task = asyncio.create_task(self._run_streaming(initial_input, queue))
+        task = asyncio.create_task(self._run_streaming(initial_input, queue, checkpointer, run_id))
         stream = queue_to_stream(queue, task)
         if policy is not None:
             stream = filter_stream(stream, policy)
@@ -168,12 +207,17 @@ class WorkflowBuilder:
         self,
         initial_input: str,
         queue: asyncio.Queue[StreamEvent | None],
+        checkpointer: Checkpointer | None,
+        run_id: str | None,
     ) -> None:
         try:
+            checkpoints = await _Checkpoints.open(checkpointer, run_id, initial_input)
             levels = _topological_levels(self._nodes, self._deps)
             outputs: dict[str, AgentResult] = {}
             for number, level in enumerate(levels, start=1):
-                if not await self._stream_level(number, level, initial_input, outputs, queue):
+                if not await self._stream_level(
+                    number, level, initial_input, outputs, queue, checkpoints
+                ):
                     return
 
             sink = _find_sink(self._nodes, self._deps)
@@ -186,16 +230,17 @@ class WorkflowBuilder:
         finally:
             await queue.put(None)
 
-    async def _stream_level(
+    async def _stream_level(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,
         number: int,
         level: list[str],
         initial_input: str,
         outputs: dict[str, AgentResult],
         queue: asyncio.Queue[StreamEvent | None],
+        checkpoints: _Checkpoints | None,
     ) -> bool:
         """Run one level's nodes in parallel. False if one of them failed."""
-        log.debug("level start", event="step_start", level=number, nodes=list(level))
+        log.debug("level start", event="step_start", dag_level=number, nodes=list(level))
         started = time.perf_counter()
         for name in level:
             log.info("step start", event="step_start", node=name)
@@ -209,6 +254,7 @@ class WorkflowBuilder:
                     outputs,
                     queue=queue,
                     observability=self._observability,
+                    checkpoints=checkpoints,
                 )
                 for name in level
             ],
@@ -221,7 +267,9 @@ class WorkflowBuilder:
             outputs[name] = result
             log.info("step done", event="step_done", node=name)
             await queue.put(StreamEvent(EventType.STEP_DONE, {"node": name}, name))
-        log.debug("level done", event="step_done", level=number, duration_ms=elapsed_ms(started))
+        log.debug(
+            "level done", event="step_done", dag_level=number, duration_ms=elapsed_ms(started)
+        )
         return True
 
     def _validate(self) -> None:
@@ -240,17 +288,32 @@ async def _run_node(
     node: _WorkflowNode,
     initial_input: str,
     outputs: dict[str, AgentResult],
+    *,
     queue: asyncio.Queue[StreamEvent | None] | None = None,
     observability: ObservabilityConfig | None = None,
+    checkpoints: _Checkpoints | None = None,
 ) -> AgentResult:
     task_str = _resolve_task(node.task_template, initial_input, outputs)
+    checkpointer = checkpoints.checkpointer if checkpoints else None
+    child_id = f"{checkpoints.run_id}:{node.name}" if checkpoints else None
     with workflow_step_span(observability, node.name):
+        if checkpointer and child_id and await checkpointer.latest(child_id):
+            return await resume_agent(
+                node.agent,
+                child_id,
+                checkpointer=checkpointer,
+                queue=queue,
+                agent_id=node.name,
+                observability=observability,
+            )
         return await run_agent(
             node.agent,
             [{"role": "user", "content": task_str}],
             queue=queue,
             agent_id=node.name,
             observability=observability,
+            checkpointer=checkpointer,
+            run_id=child_id,
         )
 
 

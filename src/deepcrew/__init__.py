@@ -41,6 +41,12 @@ from typing import TYPE_CHECKING, Any
 
 from deepcrew.agent import Agent
 from deepcrew.apex import ApexCitation, ApexConfig, APEXSynthesizer
+from deepcrew.artifacts import (
+    Artifact,
+    ArtifactStore,
+    FileArtifactStore,
+    InMemoryArtifactStore,
+)
 from deepcrew.chat import (
     ChatMessage,
     ChatSession,
@@ -48,6 +54,12 @@ from deepcrew.chat import (
     Conversation,
     InMemoryChatStore,
     SQLiteChatStore,
+)
+from deepcrew.checkpoint import (
+    Checkpoint,
+    Checkpointer,
+    InMemoryCheckpointer,
+    SQLiteCheckpointer,
 )
 from deepcrew.content import (
     ContentPart,
@@ -72,7 +84,9 @@ from deepcrew.context import (
 )
 from deepcrew.episodic_memory import Episode, EpisodicMemory
 from deepcrew.exceptions import (
+    ArtifactError,
     ChatError,
+    CheckpointError,
     ContentError,
     ConversationNotFoundError,
     DeepCrewError,
@@ -103,7 +117,7 @@ from deepcrew.observability import ObservabilityConfig
 from deepcrew.orchestrator import Orchestrator
 from deepcrew.procedural_memory import PlaybookEntry, ProceduralMemory
 from deepcrew.retry import FallbackChain, RetryPolicy
-from deepcrew.runner import run_agent
+from deepcrew.runner import resume_agent, run_agent
 from deepcrew.skills import FunctionSkill, Skill, SkillRegistry, skill
 from deepcrew.skills.builtin import CodeExecutionSkill, SummarizeSkill, WebSearchSkill
 from deepcrew.spawner import SpawnRequest, ToolAllocator, make_spawn_tool, spawn_agent
@@ -147,10 +161,17 @@ __all__ = [
     "AgentResult",
     "ApexCitation",
     "ApexConfig",
+    # Artifacts and checkpoints
+    "Artifact",
+    "ArtifactError",
+    "ArtifactStore",
     "ChatError",
     "ChatMessage",
     "ChatSession",
     "ChatStore",
+    "Checkpoint",
+    "CheckpointError",
+    "Checkpointer",
     "ClearOldToolResults",
     "CodeExecutionSkill",
     "CompactionResult",
@@ -170,10 +191,13 @@ __all__ = [
     "EpisodicMemory",
     "EventType",
     "FallbackChain",
+    "FileArtifactStore",
     "FileMemoryProvider",
     "FunctionSkill",
     "ImagePart",
+    "InMemoryArtifactStore",
     "InMemoryChatStore",
+    "InMemoryCheckpointer",
     "InMemoryProvider",
     # Logging
     "LoggingConfig",
@@ -205,6 +229,7 @@ __all__ = [
     # Telemetry
     "RunTelemetry",
     "SQLiteChatStore",
+    "SQLiteCheckpointer",
     # Skills
     "Skill",
     "SkillError",
@@ -251,6 +276,7 @@ __all__ = [
     "pdf",
     "queue_to_stream",
     "register_model",
+    "resume_agent",
     "run_agent",
     "run_agent_loop",
     "search_loop",

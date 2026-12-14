@@ -266,3 +266,18 @@ pass `-v` / `--log-profile dev` / `--log-json`.
 - `pages/guides/streampolicy.html` — full `StreamPolicy` reference.
 - `pages/guides/fastapi.html` — the FastAPI SSE integration.
 - `examples/` — runnable end-to-end scripts for every recipe above.
+
+## Artifacts and checkpoints
+
+```python
+agent = Agent(name="writer", model=MODEL, artifacts=FileArtifactStore("artifacts"))
+checkpointer = SQLiteCheckpointer("runs.db")
+
+await run_agent(agent, messages, checkpointer=checkpointer, run_id="job-1")
+await resume_agent(agent, "job-1", checkpointer=checkpointer)  # after a crash
+new_run = await checkpointer.fork(checkpoint_id)  # branch from an earlier step
+```
+
+- Listen for `ARTIFACT_CREATED` / `ARTIFACT_UPDATED` to render documents as they are written.
+- Checkpoints contain the full conversation and tool results; protect them like chat history.
+- Checkpoints do not work with `loop_config`.

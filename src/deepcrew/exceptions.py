@@ -53,6 +53,14 @@ class ConversationNotFoundError(ChatError):
     """The requested conversation does not exist."""
 
 
+class ArtifactError(DeepCrewError):
+    """An invalid artifact id or change."""
+
+
+class CheckpointError(DeepCrewError):
+    """A run could not be checkpointed, resumed or forked."""
+
+
 class ContentError(DeepCrewError):
     """Raised for invalid, unreadable, oversized, or unsupported multimodal content."""
 

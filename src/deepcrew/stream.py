@@ -35,6 +35,8 @@ _STANDARD_EVENTS: frozenset[EventType] = _CHAT_EVENTS | frozenset(
         EventType.USAGE,
         EventType.COMPACTION_START,
         EventType.COMPACTION_DONE,
+        EventType.ARTIFACT_CREATED,
+        EventType.ARTIFACT_UPDATED,
     }
 )
 

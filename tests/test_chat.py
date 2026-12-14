@@ -30,7 +30,11 @@ _SERVERS = {
 }
 
 
-@pytest.fixture(params=["memory", "sqlite", *_SERVERS])
+# Each server's tests empty one shared database, so they must not run side by side.
+_SERVER_PARAMS = [pytest.param(name, marks=pytest.mark.xdist_group(name)) for name in _SERVERS]
+
+
+@pytest.fixture(params=["memory", "sqlite", *_SERVER_PARAMS])
 async def store(request, tmp_path):
     """Every store must behave the same. Server stores need their URL set."""
     if request.param == "memory":

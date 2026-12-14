@@ -10,6 +10,13 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Artifacts**: `Agent(artifacts=InMemoryArtifactStore())` or `FileArtifactStore(path)` gives
+  the agent `create_artifact`, `update_artifact` and `read_artifact`, with every version kept and
+  `ARTIFACT_CREATED` / `ARTIFACT_UPDATED` events. Each chat conversation gets its own.
+- **Checkpoints**: `run_agent(..., checkpointer=, run_id=)` saves state after each model reply and
+  tool result; `resume_agent` continues without repeating finished tool calls, and
+  `checkpointer.fork` branches from any point. `InMemoryCheckpointer`, `SQLiteCheckpointer` or
+  your own `Checkpointer`. `WorkflowBuilder.run` / `.stream` take the same two arguments.
 - **Chat management**: `ChatSession` with branching (edit, regenerate, switch, fork), rename,
   search, export, per-conversation model switching, and partial replies kept on cancel.
 - **Chat stores**: in-memory, SQLite, PostgreSQL (`postgres` extra), MongoDB (`mongo` extra),
@@ -44,6 +51,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The FastAPI `/complete` response leaves out `messages`, which holds raw tool output.
 
 ### Fixed
+- Streaming a workflow no longer fails when DEBUG logging is on.
 - Observability built a new `TracerProvider` and exporter thread for every span. With no
   `otel_endpoint` it now uses the application's own provider.
 

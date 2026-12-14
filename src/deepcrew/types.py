@@ -48,6 +48,9 @@ class EventType(StrEnum):
     COMPACTION_START = "compaction_start"
     COMPACTION_DONE = "compaction_done"
     FOLLOW_UPS = "follow_ups"
+    ARTIFACT_CREATED = "artifact_created"
+    ARTIFACT_UPDATED = "artifact_updated"
+    CHECKPOINT_SAVED = "checkpoint_saved"
 
 
 @dataclass

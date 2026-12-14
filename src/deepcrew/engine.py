@@ -12,12 +12,13 @@ import json
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import litellm
 
+from deepcrew.artifacts import artifact_tool_defs
 from deepcrew.content import extract_text
 from deepcrew.episodic_memory import Episode
 from deepcrew.exceptions import MaxTurnsError
@@ -33,6 +34,7 @@ from deepcrew.types import AgentResult, EventType, StreamEvent, ToolDef
 
 if TYPE_CHECKING:
     from deepcrew.agent import Agent
+    from deepcrew.checkpoint import RunRecorder
     from deepcrew.observability import ObservabilityConfig
 
 litellm.drop_params = True
@@ -40,6 +42,11 @@ litellm.drop_params = True
 log = get_logger("runner")
 
 EventQueue = asyncio.Queue[StreamEvent | None]
+
+INTERRUPTED = (
+    "This tool call was interrupted before its result was saved. It may or may not have "
+    "taken effect; check before running it again."
+)
 
 
 @dataclass
@@ -82,6 +89,50 @@ class _AgentRun:
         # Messages this run produces. Kept apart from history, which compaction rewrites.
         self.produced: list[dict[str, Any]] = []
         self.answer = Reply()
+        self.turn = 0
+        self.recorder: RunRecorder | None = None
+        # Tool calls of the current turn, and the results known so far by position.
+        self.pending: list[dict[str, Any]] = []
+        self.results: dict[str, str] = {}
+
+    def snapshot(self) -> dict[str, Any]:
+        """Everything needed to continue this run, as JSON-friendly data."""
+        return {
+            "history": self.prompt.history,
+            "produced": self.produced,
+            "turn": self.turn,
+            "follow_ups": self.prompt.follow_ups,
+            "episodes_recalled": self.prompt.episodes_recalled,
+            "query": self.prompt.query,
+            "totals": asdict(self.totals),
+            "pending": self.pending,
+            "results": dict(self.results),
+            "answer": {"text": self.answer.text, "follow_ups": self.answer.follow_ups},
+        }
+
+    def restore(self, state: dict[str, Any]) -> None:
+        """Continue from a snapshot; calls with no saved result count as interrupted."""
+        self.prompt = Prompt(
+            history=state["history"],
+            follow_ups=state["follow_ups"],
+            episodes_recalled=state["episodes_recalled"],
+            query=state["query"],
+        )
+        self.produced = state["produced"]
+        self.turn = state["turn"]
+        self.totals = _Totals(**state["totals"])
+        self.answer = Reply(**state["answer"])
+        if state["pending"]:
+            saved = state["results"]
+            contents = [saved.get(str(i), INTERRUPTED) for i in range(len(state["pending"]))]
+            self._append_results(state["pending"], contents)
+
+    async def checkpoint(self, status: str = "running") -> None:
+        """Save the run's state, when it has a checkpointer."""
+        if self.recorder:
+            await self.recorder.save(
+                self.snapshot, status, queue=self.queue, agent_id=self.agent_id
+            )
 
     async def emit(self, event: EventType, data: dict[str, Any]) -> None:
         """Put an event on the stream, if there is one."""
@@ -90,7 +141,8 @@ class _AgentRun:
 
     async def run_turns(self) -> None:
         """Take turns until the model answers or ``max_turns`` is spent."""
-        for turn in range(1, self.agent.max_turns + 1):
+        for turn in range(self.turn + 1, self.agent.max_turns + 1):
+            self.turn = turn
             if await self._turn(turn):
                 return
         log.error(
@@ -230,6 +282,8 @@ class _AgentRun:
         calls = reply.tool_calls
         assistant = _assistant_message(reply)
         self.prompt.history.append(assistant)
+        self.pending, self.results = calls, {}
+        await self.checkpoint()
 
         names = [call["name"] for call in calls]
         fields: dict[str, Any] = {"agent_id": self.agent_id, "turn": turn, "tools": names}
@@ -239,7 +293,7 @@ class _AgentRun:
         with tool_span(self.obs, ",".join(names), self.agent_id):
             results = await asyncio.gather(
                 *[
-                    dispatch_tool(call, self.env, repeated=index in repeated)
+                    self._run_tool(index, call, repeated=index in repeated)
                     for index, call in enumerate(calls)
                 ]
             )
@@ -251,16 +305,33 @@ class _AgentRun:
             **fields,
         )
 
-        tool_messages = [
-            {"role": "tool", "tool_call_id": call["id"], "content": content}
-            for call, (content, _) in zip(calls, results, strict=True)
-        ]
-        self.prompt.history.extend(tool_messages)
-        # Added together, so the transcript never holds a call without its result.
-        self.produced.extend([assistant, *tool_messages])
+        self._append_results(calls, [content for content, _ in results])
+        await self.checkpoint()
         for call, (content, ok) in zip(calls, results, strict=True):
             if ok:
                 await self._remember(call["name"], content)
+
+    async def _run_tool(
+        self, index: int, call: dict[str, Any], *, repeated: bool
+    ) -> tuple[str, bool]:
+        content, ok = await dispatch_tool(call, self.env, repeated=repeated)
+        self.results[str(index)] = content
+        # Saved per call, so a finished one is not run again if a sibling is interrupted.
+        await self.checkpoint()
+        return content, ok
+
+    def _append_results(self, calls: list[dict[str, Any]], contents: list[str]) -> None:
+        """Close the turn's calls with their results."""
+        tool_messages = [
+            {"role": "tool", "tool_call_id": call["id"], "content": content}
+            for call, content in zip(calls, contents, strict=True)
+        ]
+        # The assistant message is already the last thing in history. It joins the
+        # transcript together with the results, so no call is ever left unanswered.
+        assistant = self.prompt.history[-1]
+        self.prompt.history.extend(tool_messages)
+        self.produced.extend([assistant, *tool_messages])
+        self.pending, self.results = [], {}
 
     async def _remember(self, tool: str, content: str) -> None:
         """Store notable tool results in memory."""
@@ -302,23 +373,36 @@ async def run_agent_turns(  # pylint: disable=too-many-arguments  # mirrors run_
     observability: ObservabilityConfig | None = None,
     record_episode: bool = True,
     transcript: list[dict[str, Any]] | None = None,
+    recorder: RunRecorder | None = None,
 ) -> AgentResult:
     """
     Run one non-looped pass of ``agent``.
 
     Takes the same arguments as :func:`~deepcrew.run_agent`; ``record_episode``
     lets the refinement loop record episodes itself, with verifier scores.
+    With a ``recorder`` that already has a checkpoint, the run continues from it.
     """
     agent_id = agent_id or agent.name
     if tool_defs is None:
         tool_defs = await agent.get_tool_defs()
     if agent.context is not None:
         tool_defs = [*tool_defs, *agent.context.tool_defs()]
+    if agent.artifacts is not None:
+        tool_defs = [*tool_defs, *artifact_tool_defs(agent.artifacts)]
 
     run = _AgentRun(agent, agent_id, tool_defs, queue, observability)
-    run.prompt = await build_prompt(agent, messages, agent_id, queue)
+    resumed = recorder.previous if recorder else None
+    if resumed:
+        run.restore(resumed.state)
+    else:
+        run.prompt = await build_prompt(agent, messages, agent_id, queue)
     if transcript is not None:
+        transcript.extend(run.produced)
         run.produced = transcript
+    run.recorder = recorder
+    if resumed and resumed.status == "done":
+        return await run.result()
+    await run.checkpoint()
 
     if agent.hooks and agent.hooks.on_agent_start is not None:
         await best_effort(agent.hooks.on_agent_start(), "on_agent_start", agent_id=agent_id)
@@ -335,10 +419,12 @@ async def run_agent_turns(  # pylint: disable=too-many-arguments  # mirrors run_
     with agent_span(observability, agent.model, agent_id), _report_cancel(queue, agent_id):
         await run.run_turns()
 
+    await run.checkpoint("done")
     result = await run.result()
     await _report_done(run, result, elapsed_ms(started))
     if record_episode and agent.episodic_memory:
-        query = _last_user_text(messages) or run.prompt.query
+        # A resumed run has no new messages; its request is in the restored history.
+        query = _last_user_text(messages or run.prompt.history) or run.prompt.query
         await record_agent_episode(agent.episodic_memory, result, query, queue)
     return result
 

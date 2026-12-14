@@ -7,6 +7,7 @@ docstring at the top of each file for required environment variables (API keys) 
 |---|---|
 | `simple_agent.py` | A single agent with an `@tool`-decorated function. |
 | `chat_sessions.py` | Multi-turn chat: managed `ChatSession` or self-managed history, with compaction. |
+| `artifacts_and_checkpoints.py` | Versioned artifacts and a resumable run (Gemini). |
 | `workflow_example.py` | `WorkflowBuilder` DAG, streaming and non-streaming. |
 | `automated_example.py` | `Orchestrator` router (NIA) + APEX synthesis, streaming events. |
 | `mcp_example.py` | All three MCP transports (Stdio/HTTP/SSE) + `MCPManager`. |
