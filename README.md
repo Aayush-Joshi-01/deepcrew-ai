@@ -22,6 +22,7 @@ pip install deepcrew-ai
 <details>
 <summary><strong>Table of contents</strong></summary>
 
+- [Security fix in v0.7.1](#security-fix-in-v071)
 - [What's new in v0.7.0 — Chat, Sandboxes & Knowledge](#whats-new-in-v070--chat-sandboxes--knowledge)
 - [What's new in v0.6.0 — Episodic Memory](#whats-new-in-v060--episodic-memory)
 - [What's new in v0.5.0 — Structured Logging](#whats-new-in-v050--structured-logging)
@@ -54,6 +55,13 @@ pip install deepcrew-ai
 - [License](#license)
 
 </details>
+
+---
+
+## Security fix in v0.7.1
+
+In 0.7.0 and earlier, `create_stream_router` read any `images`/`pdfs` string that was not a URL
+as a file path on the server. Upgrade if you expose that router. See [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -312,7 +320,7 @@ orch = Orchestrator(
     agents=agents,
     router_model="openai/gpt-4o-mini",
     apex_model="openai/gpt-4o",
-    apex_config=ApexConfig(cite_sources=True, confidence_threshold=0.8),
+    apex_config=ApexConfig(cite_sources=True),
 )
 
 result = await orch.run("State of quantum computing in 2026")
@@ -334,7 +342,6 @@ apex = APEXSynthesizer(
     model="openai/gpt-4o",
     config=ApexConfig(
         cite_sources=True,  # adds [source: agent_name] markers
-        confidence_threshold=0.8,
         allow_tools=False,
     ),
 )
@@ -349,7 +356,7 @@ print(result.confidence)  # float 0.0–1.0
 Any agent can dynamically spawn sub-agents mid-loop with intelligent tool allocation.
 
 ```python
-from deepcrew import Agent, Orchestrator, tool
+from deepcrew import Agent, Orchestrator, fn_to_tool_def, tool
 
 
 @tool
@@ -362,12 +369,15 @@ def read_file(path: str) -> str: ...
 
 orch = Orchestrator(
     agents=[master_agent],
-    global_tools=[search_web, read_file],  # pool available for sub-agents
-    enable_spawn=True,  # inject spawn_agent tool into every agent
+    global_tools=[fn_to_tool_def(search_web), fn_to_tool_def(read_file)],  # pool for sub-agents
+    enable_spawn=True,  # inject spawn_agent tool; needs a non-empty global_tools
 )
 
 # The master_agent can now call spawn_agent(task="...", model="...") mid-loop
 ```
+
+Sub-agents do not inherit the parent's `hooks`, so `approve_tool` is not asked for their tool
+calls. Put only tools that are safe to run unattended in `global_tools`.
 
 #### Nested spawning (bounded)
 
@@ -379,11 +389,11 @@ optional `spawn_complexity_check` (a `Verifier`) can gate whether decomposing fu
 is actually warranted, so agents don't nest "just because they can."
 
 ```python
-from deepcrew import Agent, Orchestrator, Verifier, tool
+from deepcrew import Agent, Orchestrator, Verifier, fn_to_tool_def
 
 orch = Orchestrator(
     agents=[master_agent],
-    global_tools=[search_web, read_file],
+    global_tools=[fn_to_tool_def(search_web), fn_to_tool_def(read_file)],
     enable_spawn=True,
     max_spawn_depth=3,  # up to 3 levels of nested delegation
     spawn_complexity_check=Verifier(),  # optional: skip nesting for simple sub-tasks
@@ -520,11 +530,10 @@ agent = Agent(
     name="researcher",
     model="openai/gpt-4o-mini",
     tools=[search_web],
-    procedural_memory=playbook,  # read on every run, even single-shot
     loop_config=LoopConfig(
         max_iterations=4,
         verifier=Verifier(VerifierConfig(threshold=0.85)),
-        procedural_memory=playbook,  # curated after a converged loop
+        procedural_memory=playbook,  # read before the loop, curated after it
     ),
 )
 
@@ -538,7 +547,8 @@ no-op (there's no `VerifierFeedback` to grade the run against).
 
 ### Skills
 
-Higher-level capability bundles. Built-ins included:
+Higher-level capability bundles. Built-ins included (`CodeExecutionSkill` without a `sandbox=`
+runs code on your machine):
 
 ```python
 from deepcrew import Agent, run_agent
@@ -577,7 +587,7 @@ async def translate(text: str, target_language: str) -> str:
 With `LoopConfig.auto_extract_skill=True`, a loop run that genuinely converges (via
 `convergence_fn` or `verifier`) with a quality signal at or above
 `skill_confidence_threshold` is automatically distilled into a reusable, replayable
-`Skill` and registered in `SkillRegistry` — so a *different* agent, later, can retrieve
+`Skill` (without the agent's `hooks` or `guardrails`) and registered in `SkillRegistry` — so a *different* agent, later, can retrieve
 and reuse the proven approach instead of re-deriving it from scratch. This never
 triggers on plain `max_iterations` exhaustion without real convergence, and is fully
 opt-in (off by default, no surprise side effects).
@@ -606,7 +616,8 @@ writer = Agent(name="writer", model="openai/gpt-4o-mini", skills=[distilled])
 
 ### Memory Providers
 
-Auto-injected context across turns and agent runs.
+A key/value store searched before each run. The built-in providers match by substring, so
+automatic recall rarely matches a whole sentence; see the [memory guide](https://deepcrew-ai.aayushjoshi.dev/chat/memory).
 
 ```python
 from deepcrew import Agent, run_agent, InMemoryProvider, FileMemoryProvider
@@ -766,6 +777,7 @@ from deepcrew import (
     VerifierConfig,
     FileMemoryProvider,
     ProceduralMemory,
+    fn_to_tool_def,
 )
 
 verifier = Verifier(VerifierConfig(threshold=0.85))
@@ -775,11 +787,10 @@ researcher = Agent(
     name="researcher",
     model="openai/gpt-4o-mini",
     tools=[search_web],
-    procedural_memory=playbook,  # read on every run
     loop_config=LoopConfig(
         max_iterations=6,
         verifier=verifier,  # structured critique drives refinement
-        procedural_memory=playbook,  # curated after convergence
+        procedural_memory=playbook,  # read before the loop, curated after it
         adaptive=True,  # stop early once improvement plateaus
         min_improvement=0.02,
         plateau_patience=2,
@@ -792,7 +803,7 @@ researcher = Agent(
 orch = Orchestrator(
     agents=[researcher],
     router_model="openai/gpt-4o-mini",
-    global_tools=[search_web, read_file],
+    global_tools=[fn_to_tool_def(search_web), fn_to_tool_def(read_file)],
     enable_spawn=True,
     max_spawn_depth=2,  # bounded recursive delegation
     spawn_complexity_check=verifier,  # reuse the same verifier as a complexity gate
@@ -882,6 +893,9 @@ app.include_router(create_stream_router(orch, policy=StreamPolicy.chat()))
 # POST /chat streams Server-Sent Events; POST /chat/complete returns the final result as JSON.
 ```
 
+`images` and `pdfs` accept `http(s)` and `data:` URLs only. The router has no authentication;
+add your own before exposing it.
+
 Or wire it up manually against any `.stream()`-producing object:
 
 ```python
@@ -903,34 +917,16 @@ async def chat(query: str):
 
 All events have `event` (EventType), `agent_id` (str), and `data` (dict).
 
-| Event | Data keys | Emitted by |
-|---|---|---|
-| `agent_start` | `model` | Agent loop begins |
-| `text_delta` | `chunk` | Each streamed text token |
-| `tool_call` | `tool`, `args` | Before tool execution |
-| `tool_result` | `tool`, `result` | After tool execution |
-| `tool_denied` | `tool` | An `AgentHooks.approve_tool` hook denied the call |
-| `thinking_delta` | `chunk` | Each streamed reasoning-content token (if the model exposes one) |
-| `agent_done` | `input_tokens`, `output_tokens` | Agent finished |
-| `apex_start` | `agents` | APEX synthesis begins |
-| `apex_done` | `confidence` | APEX synthesis complete |
-| `loop_iteration` | `iteration`, `converged` | Each outer loop iteration |
-| `verifier_scored` | `iteration`, `score`, `issues` | Verifier grades an iteration |
-| `playbook_updated` | `task_tag`, `entry_count` | Procedural memory curated |
-| `branch_selected` | `branch_count`, `winning_index`, `winning_score` | Best/merged branch chosen |
-| `skill_extracted` | `skill_name`, `score` | A converged run distilled into a Skill |
-| `spawn_agent` | `task`, `requested_tools`, `depth` | Sub-agent spawned |
-| `memory_retrieve` | `count` | Memories injected into context |
-| `memory_store` | `key` | Tool result stored to memory |
-| `episode_recalled` | `count` | Past episodes injected from episodic memory |
-| `episode_recorded` | `outcome`, `score` | A run recorded to episodic memory |
-| `retry_attempt` | `attempt`, `model`, `delay` | Before a retry |
-| `fallback_triggered` | `from_model`, `to_model` | Model switch |
-| `step_start` | `node` | Workflow node begins |
-| `step_done` | `node` | Workflow node finished |
-| `error` | `message` | Any exception |
-| `done` | `final_text` (Orchestrator/WorkflowBuilder only) | The whole run/pipeline finished |
-| `done` | `final_text` | Entire run complete |
+| Group | Events |
+|---|---|
+| Text | `text_delta`, `thinking_delta`, `follow_ups` |
+| Run | `agent_start`, `agent_done`, `step_start`, `step_done`, `usage`, `done`, `error`, `cancelled` |
+| Tools | `tool_args_delta`, `tool_call`, `tool_progress`, `tool_result`, `tool_denied` |
+| Features | `artifact_created`, `artifact_updated`, `sandbox_start`, `sandbox_output`, `sandbox_exit`, `plan_updated`, `knowledge_retrieved`, `guardrail_failed`, `compaction_start`, `compaction_done`, `checkpoint_saved` |
+| Memory | `memory_retrieve`, `memory_store`, `episode_recalled`, `episode_recorded`, `playbook_updated` |
+| Multi-agent and reliability | `spawn_agent`, `apex_start`, `apex_done`, `loop_iteration`, `verifier_scored`, `branch_selected`, `skill_extracted`, `retry_attempt`, `fallback_triggered` |
+
+The data of each event is listed in the [events guide](https://deepcrew-ai.aayushjoshi.dev/operations/events).
 
 ---
 
@@ -951,6 +947,9 @@ pip install "deepcrew-ai[redis]"
 
 # With coloured logging via rich (plain ANSI fallback without it)
 pip install "deepcrew-ai[log]"
+
+# Chat stores, hosted sandbox, PDF/Word documents
+pip install "deepcrew-ai[postgres,mongo,e2b,knowledge]"
 
 # With dev dependencies (pytest, ruff, mypy, rich)
 pip install "deepcrew-ai[dev]"

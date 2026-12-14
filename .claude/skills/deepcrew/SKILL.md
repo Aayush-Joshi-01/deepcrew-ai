@@ -17,6 +17,9 @@ pip install deepcrew-ai[fastapi]   # SSE streaming endpoint
 pip install deepcrew-ai[redis]     # Redis-backed memory
 pip install deepcrew-ai[otel]      # OpenTelemetry tracing
 pip install deepcrew-ai[log]       # colour logging via rich (plain ANSI fallback without it)
+pip install deepcrew-ai[postgres]  # or [mongo]: chat stores
+pip install deepcrew-ai[e2b]       # hosted sandbox
+pip install deepcrew-ai[knowledge] # PDF and Word documents
 ```
 
 API keys are read by LiteLLM from standard env vars — set whichever providers you use:
@@ -38,6 +41,9 @@ determines the provider, e.g. `"openai/gpt-4o"`, `"anthropic/claude-opus-4-8"`,
 | A simple chatbot UI that should only show the reply text | `StreamPolicy.chat()` |
 | A technical/debug UI that should show everything | `StreamPolicy.verbose()` |
 | Approve or block individual tool calls before they run | `AgentHooks(approve_tool=...)` |
+| A stored multi-turn chat | `ChatSession` |
+| An agent that writes and runs code | `Agent(code_execution=CodeExecutionConfig())` |
+| Answers from your own documents | `Agent(knowledge=Knowledge(...))` |
 
 ## Recipes
 
@@ -144,8 +150,14 @@ result = await run_agent(agent, [{"role": "user", "content": "Research topic X t
 ### Bounded agent spawning
 
 ```python
+from deepcrew import Orchestrator, fn_to_tool_def
+
 orch = Orchestrator(
-    agents=[planner], router_model="openai/gpt-4o-mini", enable_spawn=True, max_spawn_depth=2
+    agents=[planner],
+    router_model="openai/gpt-4o-mini",
+    global_tools=[fn_to_tool_def(search_web)],  # spawning needs a non-empty pool of ToolDefs
+    enable_spawn=True,
+    max_spawn_depth=2,
 )
 result = await orch.run("Plan and execute a multi-step research task")
 ```
@@ -257,6 +269,12 @@ pass `-v` / `--log-profile dev` / `--log-json`.
   The `StreamEvent` queue and `StreamPolicy` only ever *observe* — they never change execution.
 - **`StreamPolicy` never hides `done`/`error`**: presets always let terminal events through so a
   consumer can tell the stream ended, even under `StreamPolicy.chat()`.
+- **Sub-agents and distilled skills skip hooks**: neither inherits `approve_tool`, so give them
+  only tools that are safe to run unattended.
+- **`Agent.memory` recall is substring matching**: use `Knowledge` when you need ranked search.
+- **`Orchestrator.run` does not raise on failure**: it returns an empty `final_text`; `stream`
+  yields the `ERROR` event.
+- **The FastAPI router has no authentication**; attachments must be `http(s)` or `data:` URLs.
 - **Spawned sub-agents don't inherit multimodal attachments** — the parent agent has already seen
   the images/documents and is expected to describe what's relevant in the spawn task text.
 

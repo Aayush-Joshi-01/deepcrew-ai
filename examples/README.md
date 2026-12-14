@@ -23,4 +23,4 @@ docstring at the top of each file for required environment variables (API keys) 
 | `episodic_memory.py` | `EpisodicMemory` — the automatic record/recall cycle (Gemini). |
 | `procedural_memory.py` | `ProceduralMemory` — a verifier loop curates a playbook, a later run reads it (Gemini). |
 
-Full write-ups with expected output: [Examples guide](https://deepcrew-ai.aayushjoshi.dev/examples.html).
+Full write-ups with expected output: [Examples guide](https://deepcrew-ai.aayushjoshi.dev/guides/examples).

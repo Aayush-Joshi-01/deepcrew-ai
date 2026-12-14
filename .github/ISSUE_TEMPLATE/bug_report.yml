@@ -38,7 +38,7 @@ body:
     attributes:
       label: deepcrew-ai version
       description: "`python -c \"import deepcrew; print(deepcrew.__version__)\"`"
-      placeholder: "0.4.0"
+      placeholder: "0.7.1"
     validations:
       required: true
 

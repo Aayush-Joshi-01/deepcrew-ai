@@ -42,6 +42,9 @@ body:
         - Streaming / StreamPolicy
         - FastAPI integration
         - MCP
+        - Chat sessions and compaction
+        - Sandboxed code execution
+        - Knowledge, guardrails and planning
         - CLI
         - Documentation
         - Other
