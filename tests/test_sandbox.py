@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import shutil
-import subprocess
+import subprocess  # nosec B404 - only asks Docker whether the test image exists
 import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -233,11 +233,11 @@ def test_docker_defaults_are_locked_down():
 
 
 def _docker_ready() -> bool:
-    if not shutil.which("docker"):
+    docker = shutil.which("docker")
+    if not docker:
         return False
-    found = subprocess.run(
-        ["docker", "image", "inspect", "python:3.12-slim"], capture_output=True, check=False
-    )
+    command = [docker, "image", "inspect", "python:3.12-slim"]
+    found = subprocess.run(command, capture_output=True, check=False)  # nosec B603 - fixed command
     # Windows containers cannot run this image.
     return found.returncode == 0 and sys.platform != "cygwin"
 

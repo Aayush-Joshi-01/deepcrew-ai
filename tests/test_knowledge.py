@@ -22,10 +22,10 @@ from deepcrew.knowledge import load_text, split_text
 MODEL = "openai/gpt-4o"
 
 
-async def _embed(model, input):
+async def _embed(**kwargs):
     """A two-dimensional embedding: how much each text is about cats and cars."""
     return SimpleNamespace(
-        data=[{"embedding": [t.count("cat"), t.count("car") + 0.01]} for t in input]
+        data=[{"embedding": [t.count("cat"), t.count("car") + 0.01]} for t in kwargs["input"]]
     )
 
 
