@@ -3,6 +3,27 @@ title: "Changelog"
 description: "What changed in each release."
 ---
 
+## [0.8.0] — 2026-12-17 — Background tasks
+
+New features are opt-in.
+
+### Added
+- **Background tasks**: `Agent(background=BackgroundConfig())` lets the model run tool calls
+  without waiting (`run_in_background`), read them with `task_output`, stop them with `task_stop`
+  and get a notification when they finish.
+- `BackgroundTasks.detach()` and `auto_background_after` move a waiting call to the background.
+- `ChatSession.tasks()`, `stream_notifications()` and `aclose()`: tasks outlive a turn.
+- `BACKGROUND_TASK_STARTED` and `BACKGROUND_TASK_DONE` events, `BackgroundTaskError`.
+
+### Changed
+- `DockerSandbox` runs commands side by side. Cancelling one stops its process group; a command
+  running alone still has every process in the container stopped.
+
+### Fixed
+- Cancelling an `E2BSandbox` command now kills it instead of leaving it running until its timeout.
+
+---
+
 ## [0.7.1] — 2026-12-15 — FastAPI security fix
 
 ### Security
@@ -522,6 +543,7 @@ additions are opt-in and fully backward compatible — an unconfigured `LoopConf
 - 37 unit tests; all passing on Python 3.13
 - 4 runnable examples
 
+[0.8.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.6.0...v0.6.1

@@ -18,6 +18,8 @@ A sandbox that cannot provide its isolation raises `SandboxError`. It never fall
 | `timeout` | `60.0` | Seconds per command before it is killed. |
 | `max_output_chars` | `30000` | Output kept per stream; the rest is marked truncated. |
 
+Commands may run at the same time in one sandbox, which [background tasks](/tools/background-tasks) use. Cancelling one stops only that command.
+
 ## DockerSandbox
 
 ```python

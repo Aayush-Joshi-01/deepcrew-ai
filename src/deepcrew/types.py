@@ -57,6 +57,9 @@ class EventType(StrEnum):
     GUARDRAIL_FAILED = "guardrail_failed"
     PLAN_UPDATED = "plan_updated"
     KNOWLEDGE_RETRIEVED = "knowledge_retrieved"
+    # v0.8.0
+    BACKGROUND_TASK_STARTED = "background_task_started"
+    BACKGROUND_TASK_DONE = "background_task_done"
 
 
 @dataclass

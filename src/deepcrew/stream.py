@@ -50,6 +50,8 @@ _STANDARD_EVENTS: frozenset[EventType] = _CHAT_EVENTS | frozenset(
         EventType.SANDBOX_EXIT,
         EventType.PLAN_UPDATED,
         EventType.KNOWLEDGE_RETRIEVED,
+        EventType.BACKGROUND_TASK_STARTED,
+        EventType.BACKGROUND_TASK_DONE,
     }
 )
 

@@ -47,6 +47,12 @@ from deepcrew.artifacts import (
     FileArtifactStore,
     InMemoryArtifactStore,
 )
+from deepcrew.background import (
+    BackgroundConfig,
+    BackgroundTask,
+    BackgroundTasks,
+    is_task_notification,
+)
 from deepcrew.chat import (
     ChatMessage,
     ChatSession,
@@ -85,6 +91,7 @@ from deepcrew.context import (
 from deepcrew.episodic_memory import Episode, EpisodicMemory
 from deepcrew.exceptions import (
     ArtifactError,
+    BackgroundTaskError,
     ChatError,
     CheckpointError,
     ContentError,
@@ -171,7 +178,7 @@ from deepcrew.workflow import WorkflowBuilder
 
 logging.getLogger("deepcrew").addHandler(logging.NullHandler())
 
-__version__ = "0.7.1"
+__version__ = "0.8.0"
 
 if TYPE_CHECKING:
     from deepcrew.chat.mongo_store import MongoChatStore
@@ -192,6 +199,11 @@ __all__ = [
     "Artifact",
     "ArtifactError",
     "ArtifactStore",
+    # Background tasks
+    "BackgroundConfig",
+    "BackgroundTask",
+    "BackgroundTaskError",
+    "BackgroundTasks",
     "ChatError",
     "ChatMessage",
     "ChatSession",
@@ -316,6 +328,7 @@ __all__ = [
     "get_model_info",
     "get_tool_context",
     "image",
+    "is_task_notification",
     "list_models",
     "list_providers",
     "make_done_event",

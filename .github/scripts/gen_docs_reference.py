@@ -23,7 +23,8 @@ SECTIONS = {
     "agents": (
         "Agents and runs",
         "Agent run_agent resume_agent AgentHooks tool ToolDef RetryPolicy FallbackChain "
-        "AgentResult get_tool_context ToolContext fn_to_tool_def "
+        "AgentResult get_tool_context ToolContext fn_to_tool_def BackgroundConfig BackgroundTasks "
+        "BackgroundTask is_task_notification "
         "Skill FunctionSkill skill SkillRegistry WebSearchSkill SummarizeSkill CodeExecutionSkill",
     ),
     "multi-agent": (
@@ -56,7 +57,7 @@ SECTIONS = {
         "DeepCrewError MaxTurnsError GuardrailError OutputParseError ChatError "
         "ConversationNotFoundError ArtifactError CheckpointError SandboxError KnowledgeError "
         "ContentError ToolError MCPError SkillError RouterError WorkflowError LoopConvergedError "
-        "DeepCrewMemoryError",
+        "DeepCrewMemoryError BackgroundTaskError",
     ),
     "artifacts-and-checkpoints": (
         "Artifacts and checkpoints",

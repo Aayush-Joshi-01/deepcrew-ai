@@ -42,6 +42,7 @@ determines the provider, e.g. `"openai/gpt-4o"`, `"anthropic/claude-opus-4-8"`,
 | A technical/debug UI that should show everything | `StreamPolicy.verbose()` |
 | Approve or block individual tool calls before they run | `AgentHooks(approve_tool=...)` |
 | A stored multi-turn chat | `ChatSession` |
+| Slow tools that must not block the agent | `Agent(background=BackgroundConfig())` |
 | An agent that writes and runs code | `Agent(code_execution=CodeExecutionConfig())` |
 | Answers from your own documents | `Agent(knowledge=Knowledge(...))` |
 
@@ -313,6 +314,17 @@ async with SandboxManager(DockerSandbox) as manager:  # one sandbox per conversa
 - `LocalSandbox(allow_unsafe=True)` has no isolation; only for trusted code.
 - Gate runs with `AgentHooks.approve_tool`; render `SANDBOX_OUTPUT` for live output.
 - With a per-run sandbox, files are gone after the run, including when a checkpoint is resumed.
+
+## Background tasks
+
+```python
+agent = Agent(name="dev", model=MODEL, tools=[run_tests], background=BackgroundConfig())
+```
+
+- The model sets `run_in_background`; it is notified on completion and has `task_output`,
+  `task_stop`, `task_list`.
+- Without `BackgroundConfig(manager=...)` the run waits for its tasks. `ChatSession` keeps them per
+  conversation: use `stream_notifications()` to respond when one ends, `aclose()` on shutdown.
 
 ## Guardrails, planning, knowledge
 

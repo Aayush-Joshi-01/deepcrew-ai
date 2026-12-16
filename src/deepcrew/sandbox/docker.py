@@ -19,6 +19,10 @@ _KILLED = (124, 137)
 _MANAGEMENT_TIMEOUT = 600.0  # long enough to pull an image on first use
 # Runs as PID 1, which ``kill -9 -1`` cannot signal, and reaps what commands leave behind.
 _IDLE = "while :; do sleep 3600 & wait $!; done"
+# Records the pid so one command can be stopped while others run. ``timeout`` replaces
+# the shell and leads its own process group, so the pid also names the group.
+_TRACKED = 'echo $$ > "/tmp/.deepcrew-$1"; shift; exec timeout --signal=KILL "$@"'
+_KILL_GROUP = 'kill -s KILL -- "-$(cat "/tmp/.deepcrew-$1")"'
 
 
 @dataclass
@@ -58,8 +62,7 @@ class DockerSandbox(Sandbox):
         self.limits = limits or DockerLimits()
         self.name = f"deepcrew-{uuid.uuid4().hex[:12]}"
         self._owned = True
-        # One command at a time: stopping one kills every process in the container.
-        self._busy = asyncio.Lock()
+        self._running = 0
 
     @classmethod
     def attach(cls, container: str, *, timeout: float = 60.0) -> DockerSandbox:
@@ -161,31 +164,41 @@ class DockerSandbox(Sandbox):
     ) -> ExecResult:
         interactive = ["--interactive"] if stdin is not None else []
         # The limit is enforced inside: killing the docker client would leave it running.
+        token = uuid.uuid4().hex[:12]
         command = ["docker", "exec", *interactive, self.name]
-        command += ["timeout", "--signal=KILL", str(timeout), *argv]
-        async with self._busy:
-            started = time.monotonic()
-            finished = False
+        command += ["sh", "-c", _TRACKED, "sh", token, str(timeout), *argv]
+        self._running += 1
+        started = time.monotonic()
+        finished = False
+        try:
+            result = await run_process(
+                ProcessSpec(argv=command, stdin=stdin),
+                timeout=timeout + 10,
+                limit=self.max_output_chars,
+                on_output=on_output,
+            )
+            result.timed_out = result.timed_out or (
+                result.exit_code in _KILLED and time.monotonic() - started >= timeout
+            )
+            finished = not result.timed_out
+        finally:
             try:
-                result = await run_process(
-                    ProcessSpec(argv=command, stdin=stdin),
-                    timeout=timeout + 10,
-                    limit=self.max_output_chars,
-                    on_output=on_output,
-                )
-                result.timed_out = result.timed_out or (
-                    result.exit_code in _KILLED and time.monotonic() - started >= timeout
-                )
-                finished = not result.timed_out
-            finally:
                 if not finished:
-                    await asyncio.shield(self._kill_all())
+                    await asyncio.shield(self._kill(token))
+            finally:
+                self._running -= 1
         return result
 
-    async def _kill_all(self) -> None:
-        """Stop everything a timed-out or cancelled command left behind."""
+    async def _kill(self, token: str) -> None:
+        """
+        Stop what a timed-out or cancelled command left behind.
+
+        Alone, everything goes, including processes that left the command's group.
+        While others run, only its group does.
+        """
+        script = ["kill -9 -1"] if self._running == 1 else [_KILL_GROUP, "sh", token]
         try:
-            await self._docker("exec", self.name, "sh", "-c", "kill -9 -1")
+            await self._docker("exec", self.name, "sh", "-c", *script)
         except SandboxError:
             log.debug("nothing left to kill", container=self.name)
 

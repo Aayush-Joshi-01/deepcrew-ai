@@ -293,9 +293,13 @@ class _Exit(Exception):
 async def test_e2b_maps_the_sdk(monkeypatch):
     async def run(command, **options):
         options["on_stdout"]("from e2b\n")
-        if "boom" in command:
-            raise _Exit
-        return SimpleNamespace(exit_code=0)
+
+        async def wait():
+            if "boom" in command:
+                raise _Exit
+            return SimpleNamespace(exit_code=0)
+
+        return SimpleNamespace(wait=wait, kill=AsyncMock())
 
     remote = SimpleNamespace(
         sandbox_id="sbx",

@@ -90,6 +90,7 @@ Each is off until set.
 | `code_execution` | `CodeExecutionConfig` | A [sandbox](/code-execution/overview) to run code and manage files |
 | `knowledge` | `Knowledge` | A `search_knowledge` tool over [your documents](/concepts/knowledge) |
 | `planning` | `PlanningConfig` | An `update_plan` [to-do list](/concepts/planning) |
+| `background` | `BackgroundConfig` | [Background tasks](/tools/background-tasks): slow tool calls that do not block the run |
 | `guardrails` | `Guardrails` | [Checks](/concepts/guardrails) on the request and the answer |
 | `response_model` | `type[BaseModel]` | [Validated structured output](/concepts/structured-output) |
 | `follow_up_questions` | `int` | Up to this many suggested next questions, from the same model call. Ignored with `response_model`. |

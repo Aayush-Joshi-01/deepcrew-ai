@@ -69,6 +69,11 @@ async def _observed(
     return result.render()
 
 
+def _timeout() -> float | None:
+    context = get_tool_context()
+    return context.timeout if context else None
+
+
 def _tool_defs(lease: _Lease) -> list[ToolDef]:
     async def run_python(code: str) -> str:
         """
@@ -78,7 +83,9 @@ def _tool_defs(lease: _Lease) -> list[ToolDef]:
         """
         async with lease() as sandbox:
             return await _observed(
-                sandbox, "python", lambda out: sandbox.run_python(code, on_output=out)
+                sandbox,
+                "python",
+                lambda out: sandbox.run_python(code, timeout=_timeout(), on_output=out),
             )
 
     async def run_command(command: str) -> str:
@@ -89,7 +96,9 @@ def _tool_defs(lease: _Lease) -> list[ToolDef]:
         """
         async with lease() as sandbox:
             return await _observed(
-                sandbox, command, lambda out: sandbox.exec(command, on_output=out)
+                sandbox,
+                command,
+                lambda out: sandbox.exec(command, timeout=_timeout(), on_output=out),
             )
 
     async def install_packages(packages: list[str]) -> str:

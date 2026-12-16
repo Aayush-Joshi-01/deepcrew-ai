@@ -22,6 +22,7 @@ pip install deepcrew-ai
 <details>
 <summary><strong>Table of contents</strong></summary>
 
+- [What's new in v0.8.0 — Background tasks](#whats-new-in-v080--background-tasks)
 - [Security fix in v0.7.1](#security-fix-in-v071)
 - [What's new in v0.7.0 — Chat, Sandboxes & Knowledge](#whats-new-in-v070--chat-sandboxes--knowledge)
 - [What's new in v0.6.0 — Episodic Memory](#whats-new-in-v060--episodic-memory)
@@ -55,6 +56,23 @@ pip install deepcrew-ai
 - [License](#license)
 
 </details>
+
+---
+
+## What's new in v0.8.0 — Background tasks
+
+Slow tools no longer block the agent. It starts them in the background, keeps working, and is told
+when they finish.
+
+```python
+from deepcrew import Agent, BackgroundConfig
+
+agent = Agent(
+    name="dev", model="openai/gpt-4o", tools=[run_tests], background=BackgroundConfig()
+)
+```
+
+See [background tasks](https://deepcrew-ai.aayushjoshi.dev/tools/background-tasks).
 
 ---
 
@@ -229,6 +247,7 @@ spawning bounded recursion. Every addition is opt-in and fully backward compatib
 - **Python function tools** — `@tool` decorator; JSON Schema auto-generated from type hints
 - **Self-improving loop** — `LoopConfig` + `Verifier`: scored refinement, adaptive early-stop, self-consistency branching, skill distillation
 - **Bounded agent spawning** — agents spawn sub-agents mid-run, hard-capped by `max_spawn_depth`
+- **Background tasks** — slow tools run without blocking; the model is told when they finish
 - **Skills** — reusable capability bundles exposed to the LLM as tools
 - **Three memory types** — semantic (`MemoryProvider`), procedural (`ProceduralMemory`, an evolving playbook) and episodic (`EpisodicMemory`, a log of past runs recalled before each run)
 - **Multimodal input** — `image()`, `pdf()`, `user_message()`; **structured output** via `response_model`; **human-in-the-loop** tool approval via `AgentHooks`
@@ -923,6 +942,7 @@ All events have `event` (EventType), `agent_id` (str), and `data` (dict).
 | Run | `agent_start`, `agent_done`, `step_start`, `step_done`, `usage`, `done`, `error`, `cancelled` |
 | Tools | `tool_args_delta`, `tool_call`, `tool_progress`, `tool_result`, `tool_denied` |
 | Features | `artifact_created`, `artifact_updated`, `sandbox_start`, `sandbox_output`, `sandbox_exit`, `plan_updated`, `knowledge_retrieved`, `guardrail_failed`, `compaction_start`, `compaction_done`, `checkpoint_saved` |
+| Background | `background_task_started`, `background_task_done` |
 | Memory | `memory_retrieve`, `memory_store`, `episode_recalled`, `episode_recorded`, `playbook_updated` |
 | Multi-agent and reliability | `spawn_agent`, `apex_start`, `apex_done`, `loop_iteration`, `verifier_scored`, `branch_selected`, `skill_extracted`, `retry_attempt`, `fallback_triggered` |
 

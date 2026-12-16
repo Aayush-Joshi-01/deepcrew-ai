@@ -25,6 +25,7 @@ except DeepCrewError as error:
 | `ConversationNotFoundError` | Unknown conversation id. A `ChatError`. |
 | `ArtifactError` | Bad artifact id, or a replacement that does not match once. |
 | `CheckpointError` | Missing or duplicate run, or unsupported combination. |
+| `BackgroundTaskError` | Unknown background task, or too many running. |
 | `SandboxError` | A sandbox cannot start, or an operation is refused. |
 | `KnowledgeError` | A document cannot be read, or embeddings do not match. |
 | `ContentError` | Bad image or PDF. |
