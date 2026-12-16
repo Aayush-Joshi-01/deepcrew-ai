@@ -334,3 +334,22 @@ async def test_e2b_without_the_sdk_says_how_to_install(monkeypatch):
 
     with pytest.raises(SandboxError, match=r"deepcrew-ai\[e2b\]"):
         await E2BSandbox().run_python("print(1)")
+
+
+@needs_docker
+async def test_docker_runs_commands_side_by_side_and_stops_only_one():
+    async with DockerSandbox() as sandbox:
+        await sandbox.write_file("a.txt", "kept")
+        slow = asyncio.create_task(sandbox.exec("sleep 30; echo late", timeout=60))
+        other = asyncio.create_task(sandbox.exec("sleep 4; echo survived", timeout=60))
+        await asyncio.sleep(1.5)
+        assert await asyncio.wait_for(sandbox.read_file("a.txt"), 3) == "kept"
+
+        slow.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await slow
+        assert (await other).stdout.strip() == "survived"
+        processes = await sandbox.exec("cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' ' '")
+        assert "sleep 30" not in processes.stdout
+        late = await sandbox.exec("sleep 30", timeout=1)
+        assert late.timed_out

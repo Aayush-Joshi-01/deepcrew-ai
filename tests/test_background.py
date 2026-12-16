@@ -7,7 +7,6 @@ import json
 from unittest.mock import MagicMock, patch
 
 import pytest
-from tests.test_sandbox import _docker_ready
 
 from deepcrew import (
     Agent,
@@ -17,7 +16,6 @@ from deepcrew import (
     BackgroundTasks,
     ChatSession,
     CodeExecutionConfig,
-    DockerSandbox,
     EventType,
     LocalSandbox,
     get_tool_context,
@@ -201,7 +199,7 @@ async def test_task_tools_read_wait_and_stop():
 
 async def test_slow_call_moves_to_the_background_by_itself():
     config = BackgroundConfig(auto_background_after=0.01)
-    model = _Model(_calls(("_slow", {"seconds": 0.1})), _says("moved"), _says("finished"))
+    model = _Model(_calls(("_slow", {"seconds": 1})), _says("moved"), _says("finished"))
     result = await _run(_agent(background=config), model)
 
     assert result.text == "finished"
@@ -210,7 +208,7 @@ async def test_slow_call_moves_to_the_background_by_itself():
 
 async def test_a_waiting_call_can_be_detached():
     tasks = BackgroundTasks()
-    model = _Model(_calls(("_slow", {"seconds": 0.3})), _says("free again"))
+    model = _Model(_calls(("_slow", {"seconds": 1})), _says("free again"))
 
     async def detach():
         while not tasks.detach():  # noqa: ASYNC110 - no event to wait on
@@ -310,7 +308,7 @@ async def test_chat_tasks_outlive_the_turn_and_are_delivered():
     chat = ChatSession(_agent(background=BackgroundConfig()))
     conversation = await chat.create()
     model = _Model(
-        _calls(("_slow", {"run_in_background": True, "seconds": 0.1})),
+        _calls(("_slow", {"run_in_background": True, "seconds": 1})),
         _says("started it"),
         _says("it finished"),
     )
@@ -329,22 +327,3 @@ async def test_chat_tasks_outlive_the_turn_and_are_delivered():
     assert "task-notification" not in await chat.export(conversation.id)
     await chat.delete(conversation.id)
     await chat.aclose()
-
-
-@pytest.mark.skipif(not _docker_ready(), reason="needs Docker and python:3.12-slim")
-async def test_docker_runs_commands_side_by_side_and_stops_only_one():
-    async with DockerSandbox() as sandbox:
-        await sandbox.write_file("a.txt", "kept")
-        slow = asyncio.create_task(sandbox.exec("sleep 30; echo late", timeout=60))
-        other = asyncio.create_task(sandbox.exec("sleep 4; echo survived", timeout=60))
-        await asyncio.sleep(1.5)
-        assert await asyncio.wait_for(sandbox.read_file("a.txt"), 3) == "kept"
-
-        slow.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await slow
-        assert (await other).stdout.strip() == "survived"
-        processes = await sandbox.exec("cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' ' '")
-        assert "sleep 30" not in processes.stdout
-        late = await sandbox.exec("sleep 30", timeout=1)
-        assert late.timed_out
