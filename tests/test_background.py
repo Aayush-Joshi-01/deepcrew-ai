@@ -18,6 +18,8 @@ from deepcrew import (
     CodeExecutionConfig,
     EventType,
     LocalSandbox,
+    MaxTurnsError,
+    StreamPolicy,
     get_tool_context,
     is_task_notification,
     run_agent,
@@ -299,6 +301,57 @@ async def test_sandbox_command_in_the_background(tmp_path):
         await _run(agent, model)
 
     assert "from-the-shell" in model.requests[2]["messages"][-1]["content"]
+
+
+async def test_a_moved_call_gets_the_background_timeout_and_respects_the_limit():
+    async def hangs(_task):
+        await asyncio.sleep(60)
+        return ""
+
+    async with BackgroundTasks(max_running=1) as tasks:
+        first = tasks.start(hangs, tool="t", timeout=0.05, background=False)
+        second = tasks.start(hangs, tool="t", background=False)
+        assert tasks.detach() == 1
+        assert first.background and not second.background
+        assert (await tasks.wait(first.id, timeout=5)).status == "timed_out"
+
+        busy = tasks.start(hangs, tool="t")
+        waiting = asyncio.create_task(tasks.foreground(second, after=0.01))
+        await asyncio.sleep(0.05)
+        assert not waiting.done() and not second.background
+        await tasks.stop(busy.id)
+        assert tasks.detach() == 1
+        assert await waiting is False
+
+
+async def test_out_of_turns_with_tasks_still_running_is_an_error():
+    model = _Model(_calls(("_slow", {"run_in_background": True, "seconds": 60})), _says("done"))
+    with pytest.raises(MaxTurnsError):
+        await _run(_agent(background=BackgroundConfig(), max_turns=2), model)
+
+
+async def test_chat_policy_marks_where_the_follow_up_starts():
+    model = _Model(_calls(("_slow", {"run_in_background": True})), _says("interim"), _says("final"))
+    queue: asyncio.Queue = asyncio.Queue()
+    await _run(_agent(background=BackgroundConfig()), model, queue)
+
+    policy = StreamPolicy.chat()
+    seen = [e.data.get("chunk", e.event.value) for e in _events(queue) if policy.allows(e.event)]
+    assert seen == ["interim", "background_notification", "final"]
+
+
+async def test_a_tool_keeps_its_own_run_in_background_argument():
+    def own(run_in_background: str) -> str:
+        """Echo."""
+        return run_in_background
+
+    agent = Agent(name="a", model="openai/gpt-4o-mini", tools=[own], background=BackgroundConfig())
+    model = _Model(_calls(("own", {"run_in_background": "mine"})), _says("ok"))
+    result = await _run(agent, model)
+
+    sent = next(t for t in model.requests[0]["tools"] if t["function"]["name"] == "own")
+    assert sent["function"]["parameters"]["properties"]["run_in_background"] == {"type": "string"}
+    assert result.messages[1]["content"] == "mine"
 
 
 # --- chat -------------------------------------------------------------------

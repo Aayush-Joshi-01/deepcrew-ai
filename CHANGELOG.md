@@ -17,7 +17,8 @@ New features are opt-in.
   and get a notification when they finish.
 - `BackgroundTasks.detach()` and `auto_background_after` move a waiting call to the background.
 - `ChatSession.tasks()`, `stream_notifications()` and `aclose()`: tasks outlive a turn.
-- `BACKGROUND_TASK_STARTED` and `BACKGROUND_TASK_DONE` events, `BackgroundTaskError`.
+- `BACKGROUND_TASK_STARTED`, `BACKGROUND_TASK_DONE` and `BACKGROUND_NOTIFICATION` events,
+  `BackgroundTaskError`.
 
 ### Changed
 - `DockerSandbox` runs commands side by side. Cancelling one stops its process group; a command

@@ -942,7 +942,7 @@ All events have `event` (EventType), `agent_id` (str), and `data` (dict).
 | Run | `agent_start`, `agent_done`, `step_start`, `step_done`, `usage`, `done`, `error`, `cancelled` |
 | Tools | `tool_args_delta`, `tool_call`, `tool_progress`, `tool_result`, `tool_denied` |
 | Features | `artifact_created`, `artifact_updated`, `sandbox_start`, `sandbox_output`, `sandbox_exit`, `plan_updated`, `knowledge_retrieved`, `guardrail_failed`, `compaction_start`, `compaction_done`, `checkpoint_saved` |
-| Background | `background_task_started`, `background_task_done` |
+| Background | `background_task_started`, `background_task_done`, `background_notification` |
 | Memory | `memory_retrieve`, `memory_store`, `episode_recalled`, `episode_recorded`, `playbook_updated` |
 | Multi-agent and reliability | `spawn_agent`, `apex_start`, `apex_done`, `loop_iteration`, `verifier_scored`, `branch_selected`, `skill_extracted`, `retry_attempt`, `fallback_triggered` |
 

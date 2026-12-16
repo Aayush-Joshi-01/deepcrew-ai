@@ -158,8 +158,10 @@ class _AgentRun:
         for turn in range(self.turn + 1, self.agent.max_turns + 1):
             self.turn = turn
             answered = await self._turn(turn) and await self._accept_answer()
-            if answered and not (turn < self.agent.max_turns and await self._await_background()):
+            if answered and not self._owes_report():
                 return
+            if answered and turn < self.agent.max_turns:
+                await self._await_report()
         log.error(
             "max_turns exhausted",
             event="error",
@@ -170,19 +172,19 @@ class _AgentRun:
             f"Agent {self.agent_id!r} reached max_turns={self.agent.max_turns} without finishing"
         )
 
-    async def _await_background(self) -> bool:
-        """True if the run goes on because a background task is still to be reported."""
+    def _owes_report(self) -> bool:
+        """Whether the run must go on because a background task is still to be reported."""
         background = self.background
-        if not background or not background.waits or not background.manager.has_outstanding():
-            return False
-        await background.manager.wait()
-        if not background.manager.has_finished():
-            return False
+        return bool(background and background.waits and background.manager.has_outstanding())
+
+    async def _await_report(self) -> None:
+        """Wait for a task to end; the next turn tells the model."""
+        if self.background:
+            await self.background.manager.wait()
         # The answer so far stays in the conversation; the report follows it.
         said = {"role": "assistant", "content": self.answer.text}
         self.prompt.history.append(said)
         self.produced.append(said)
-        return True
 
     def _deliver_notification(self) -> None:
         note = self.background.notification() if self.background else None

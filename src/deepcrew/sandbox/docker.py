@@ -63,6 +63,8 @@ class DockerSandbox(Sandbox):
         self.name = f"deepcrew-{uuid.uuid4().hex[:12]}"
         self._owned = True
         self._running = 0
+        # Held while stopping processes, so no command starts in the middle of it.
+        self._gate = asyncio.Lock()
 
     @classmethod
     def attach(cls, container: str, *, timeout: float = 60.0) -> DockerSandbox:
@@ -167,7 +169,8 @@ class DockerSandbox(Sandbox):
         token = uuid.uuid4().hex[:12]
         command = ["docker", "exec", *interactive, self.name]
         command += ["sh", "-c", _TRACKED, "sh", token, str(timeout), *argv]
-        self._running += 1
+        async with self._gate:
+            self._running += 1
         started = time.monotonic()
         finished = False
         try:
@@ -196,11 +199,12 @@ class DockerSandbox(Sandbox):
         Alone, everything goes, including processes that left the command's group.
         While others run, only its group does.
         """
-        script = ["kill -9 -1"] if self._running == 1 else [_KILL_GROUP, "sh", token]
-        try:
-            await self._docker("exec", self.name, "sh", "-c", *script)
-        except SandboxError:
-            log.debug("nothing left to kill", container=self.name)
+        async with self._gate:
+            script = ["kill -9 -1"] if self._running == 1 else [_KILL_GROUP, "sh", token]
+            try:
+                await self._docker("exec", self.name, "sh", "-c", *script)
+            except SandboxError:
+                log.debug("nothing left to kill", container=self.name)
 
     async def _exec(
         self, command: str, timeout: float, on_output: OutputHandler | None

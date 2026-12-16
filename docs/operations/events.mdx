@@ -55,6 +55,7 @@ async for event in chat.stream(conversation.id, "Hello"):
 |---|---|
 | `BACKGROUND_TASK_STARTED` | `task_id`, `tool`, `tool_call_id`, `description` |
 | `BACKGROUND_TASK_DONE` | `task_id`, `tool`, `status`, `duration_ms` |
+| `BACKGROUND_NOTIFICATION` | `task_ids`; text after it is a new response |
 
 ## Usage
 

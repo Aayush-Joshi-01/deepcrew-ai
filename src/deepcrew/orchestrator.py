@@ -93,6 +93,8 @@ def _collect_result(events: list[StreamEvent]) -> OrchestratorResult:
             text_parts[ev.agent_id] = []
         elif ev.event == EventType.GUARDRAIL_FAILED:
             text_parts[ev.agent_id] = []  # the rejected attempt
+        elif ev.event == EventType.BACKGROUND_NOTIFICATION:
+            text_parts[ev.agent_id] = []  # only the response to the report counts
         elif ev.event == EventType.TEXT_DELTA:
             text_parts.setdefault(ev.agent_id, []).append(ev.data.get("chunk", ""))
         elif ev.event == EventType.AGENT_DONE:

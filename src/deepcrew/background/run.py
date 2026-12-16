@@ -112,6 +112,9 @@ class RunBackground:
         if not self.handles(function["name"]):
             return schema
         parameters = function["parameters"]
+        if BACKGROUND_ARG in parameters.get("properties", {}):
+            self.eligible.discard(function["name"])  # the tool's own argument wins
+            return schema
         flag = {
             "type": "boolean",
             "description": "Run without waiting; you are notified when it finishes.",
@@ -136,7 +139,7 @@ class RunBackground:
             tool=tc["name"],
             description=_describe(args),
             tool_call_id=tc["id"],
-            timeout=self.config.timeout if requested else None,
+            timeout=self.config.timeout,
             background=requested,
         )
         if requested:
@@ -204,6 +207,8 @@ class RunBackground:
         done = self.manager.take_finished()
         if not done:
             return None
+        # Text streamed after this belongs to a new response.
+        self._emit(EventType.BACKGROUND_NOTIFICATION, {"task_ids": [t.id for t in done]})
         limit = self.config.notification_chars
         lines = [
             NOTIFICATION_TAG,
@@ -289,7 +294,7 @@ async def run_background(
         yield None
         return
     manager = config.manager or BackgroundTasks()
-    names = eligible if config.tools is None else eligible & set(config.tools)
+    names = set(eligible) if config.tools is None else eligible & set(config.tools)
     run = RunBackground(config, manager, names, queue, agent_id)
     unsubscribe = manager.subscribe(run.report)
     try:

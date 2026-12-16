@@ -60,6 +60,7 @@ class EventType(StrEnum):
     # v0.8.0
     BACKGROUND_TASK_STARTED = "background_task_started"
     BACKGROUND_TASK_DONE = "background_task_done"
+    BACKGROUND_NOTIFICATION = "background_notification"
 
 
 @dataclass

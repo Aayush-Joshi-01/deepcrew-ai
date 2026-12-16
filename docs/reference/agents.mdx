@@ -333,7 +333,7 @@ async def close(self) -> None
 ## BackgroundTask
 
 ```python
-class BackgroundTask(id: str, tool: str, description: str = '', tool_call_id: str = '', status: TaskStatus = 'running', result: str = '', started_at: float = <factory>, ended_at: float | None = None, max_output_chars: int = 30000, background: bool = True, notified: bool = False, reported: bool = False, error: BaseException | None = None, _output: str = '', _dropped: int = 0, _read: int = 0, runner: asyncio.Task[None] | None = None, detach_requested: asyncio.Event = <factory>) -> None
+class BackgroundTask(id: str, tool: str, description: str = '', tool_call_id: str = '', status: TaskStatus = 'running', result: str = '', started_at: float = <factory>, ended_at: float | None = None, max_output_chars: int = 30000, background: bool = True, notified: bool = False, reported: bool = False, error: BaseException | None = None, timeout: float | None = None, limit: asyncio.Timeout | None = None, _output: str = '', _dropped: int = 0, _read: int = 0, runner: asyncio.Task[None] | None = None, detach_requested: asyncio.Event = <factory>) -> None
 ```
 
 ```text

@@ -60,7 +60,7 @@ result = await run_agent(agent, [{"role": "user", "content": "Test it and draft 
 | `manager` | `None` | A `BackgroundTasks` that outlives the run. Without one, tasks belong to the run and are stopped when it ends. |
 | `tools` | `None` | Names of the tools that may run in the background. `None`: your `tools`, `skills`, MCP and spawn tools, plus `run_python`, `run_command` and `install_packages`. |
 | `auto_background_after` | `None` | Seconds after which a call moves to the background by itself. |
-| `timeout` | `3600.0` | Longest a background task may run. |
+| `timeout` | `3600.0` | Longest a task may run in the background, counted from the start or from when a call is moved there. |
 | `wait_before_finishing` | `None` | Whether the run waits for tasks before ending. `None`: only when there is no `manager`. |
 | `notification_chars` | `2000` | How much of a result the notification carries. |
 
@@ -117,7 +117,7 @@ BackgroundTasks(max_running=8, max_output_chars=30_000, max_finished=100)
 | `get(task_id)` | One task, or `BackgroundTaskError`. |
 | `await wait(task_id=None, timeout=None)` | Wait for a task, or for the next finished one. |
 | `await stop(task_id)` | Cancel it. |
-| `detach(tool_call_id=None)` | Move waiting calls to the background; returns how many. |
+| `detach(tool_call_id=None)` | Move waiting calls to the background; returns how many, limited by `max_running`. |
 | `subscribe(listener)` | Call `listener(task)` when one ends; returns an unsubscribe function. |
 | `await close()` | Stop everything. Also `async with`. |
 
@@ -137,6 +137,7 @@ A task's output is what the sandbox printed, or what a tool reported with [`get_
 |---|---|
 | `BACKGROUND_TASK_STARTED` | `task_id`, `tool`, `tool_call_id`, `description` |
 | `BACKGROUND_TASK_DONE` | `task_id`, `tool`, `status`, `duration_ms` |
+| `BACKGROUND_NOTIFICATION` | `task_ids`. The model is being told; text after this is a new response. Also in the `chat` preset. |
 
 ## Code execution
 
@@ -148,6 +149,7 @@ A task's output is what the sandbox printed, or what a tool reported with [`get_
 
 - Tasks live in your process. They do not survive a restart, including a [checkpoint](/operations/checkpoints) resume.
 - Plain (non-async) functions run in a thread. Stopping such a task stops waiting for it, but the thread finishes on its own.
-- Waiting for tasks uses turns, so `max_turns` still applies.
+- Waiting for tasks uses turns. A run that is out of `max_turns` with a task still to report raises `MaxTurnsError`.
+- A tool with its own `run_in_background` argument keeps it and cannot run in the background.
 - [Approval hooks](/concepts/hooks) are asked before a task starts, and `on_tool_end` runs when it finishes.
 - Spawned sub-agents and distilled skills do not get background tasks of their own.

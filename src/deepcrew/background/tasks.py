@@ -37,6 +37,9 @@ class BackgroundTask:
     notified: bool = False
     reported: bool = False
     error: BaseException | None = field(default=None, repr=False)
+    # Longest it may run once in the background.
+    timeout: float | None = None
+    limit: asyncio.Timeout | None = field(default=None, repr=False)
     _output: str = field(default="", repr=False)
     _dropped: int = field(default=0, repr=False)
     _read: int = field(default=0, repr=False)
@@ -114,7 +117,12 @@ class BackgroundTasks:
         timeout: float | None = None,
         background: bool = True,
     ) -> BackgroundTask:
-        """Start ``job``; it receives the task so it can append output."""
+        """
+        Start ``job``; it receives the task so it can append output.
+
+        ``timeout`` bounds the time spent in the background, from the start or
+        from when a waiting call moves there.
+        """
         if background:
             self._check_capacity()
         self._count += 1
@@ -125,9 +133,10 @@ class BackgroundTasks:
             tool_call_id=tool_call_id,
             max_output_chars=self.max_output_chars,
             background=background,
+            timeout=timeout,
         )
         self._tasks[task.id] = task
-        task.runner = asyncio.create_task(self._run(task, job, timeout))
+        task.runner = asyncio.create_task(self._run(task, job))
         self._prune()
         return task
 
@@ -143,17 +152,21 @@ class BackgroundTasks:
             return True
         detach = asyncio.create_task(task.detach_requested.wait())
         try:
-            await asyncio.wait({runner, detach}, timeout=after, return_when=asyncio.FIRST_COMPLETED)
+            while True:
+                await asyncio.wait(
+                    {runner, detach}, timeout=after, return_when=asyncio.FIRST_COMPLETED
+                )
+                if runner.done():
+                    self._tasks.pop(task.id, None)
+                    return True
+                if task.background or self._promote(task):
+                    return False
+                after = None  # no room in the background: keep waiting
         except asyncio.CancelledError:
             await self._cancel(task)
             raise
         finally:
             detach.cancel()
-        if runner.done():
-            self._tasks.pop(task.id, None)
-            return True
-        task.background = True
-        return False
 
     def get(self, task_id: str) -> BackgroundTask:
         """The task, or BackgroundTaskError."""
@@ -170,16 +183,18 @@ class BackgroundTasks:
         """
         Move calls a turn is waiting on to the background, so it can continue.
 
-        Returns how many were moved. ``tool_call_id`` limits it to one call.
+        Returns how many were moved, which ``max_running`` may limit.
+        ``tool_call_id`` limits it to one call.
         """
         waiting = [
             t
             for t in self._tasks.values()
             if not t.background and t.running and tool_call_id in (None, t.tool_call_id)
         ]
-        for task in waiting:
+        moved = [task for task in waiting if self._promote(task)]
+        for task in moved:
             task.detach_requested.set()
-        return len(waiting)
+        return len(moved)
 
     async def stop(self, task_id: str) -> BackgroundTask:
         """Cancel a task. Stopping a finished one changes nothing."""
@@ -237,11 +252,23 @@ class BackgroundTasks:
                 await self._cancel(task)
 
     def _check_capacity(self) -> None:
-        running = sum(1 for t in self.list() if t.running)
-        if running >= self.max_running:
+        if self._full():
             raise BackgroundTaskError(
-                f"{running} background tasks are already running; stop one or wait for it."
+                f"{self.max_running} background tasks are already running; "
+                "stop one or wait for it."
             )
+
+    def _full(self) -> bool:
+        return sum(1 for t in self.list() if t.running) >= self.max_running
+
+    def _promote(self, task: BackgroundTask) -> bool:
+        """Move a waiting call to the background, if there is room, and start its clock."""
+        if self._full():
+            return False
+        task.background = True
+        if task.limit and task.timeout is not None:
+            task.limit.reschedule(asyncio.get_running_loop().time() + task.timeout)
+        return True
 
     async def _next_finished(self) -> BackgroundTask | None:
         while True:
@@ -253,10 +280,9 @@ class BackgroundTasks:
                 return None
             await self._finished.wait()
 
-    async def _run(
-        self, task: BackgroundTask, job: Job, timeout: float | None  # noqa: ASYNC109 - per task
-    ) -> None:
-        limit = asyncio.timeout(timeout)
+    async def _run(self, task: BackgroundTask, job: Job) -> None:
+        limit = asyncio.timeout(task.timeout if task.background else None)
+        task.limit = limit
         try:
             async with limit:
                 task.result = await job(task)
@@ -267,7 +293,7 @@ class BackgroundTasks:
         except Exception as exc:  # pylint: disable=broad-exception-caught  # any tool may fail
             task.error = exc
             task.status = "timed_out" if limit.expired() else "failed"
-            task.result = f"Stopped after {timeout}s." if limit.expired() else f"Error: {exc}"
+            task.result = f"Stopped after {task.timeout}s." if limit.expired() else f"Error: {exc}"
         finally:
             self._ended(task)
 
