@@ -24,6 +24,8 @@ _CHAT_EVENTS: frozenset[EventType] = (
             EventType.FOLLOW_UPS,
             # A chat UI must drop the rejected text it has already shown.
             EventType.GUARDRAIL_FAILED,
+            # What follows is a new response, not more of the last one.
+            EventType.BACKGROUND_NOTIFICATION,
         }
     )
     | _TERMINAL_EVENTS
@@ -50,6 +52,8 @@ _STANDARD_EVENTS: frozenset[EventType] = _CHAT_EVENTS | frozenset(
         EventType.SANDBOX_EXIT,
         EventType.PLAN_UPDATED,
         EventType.KNOWLEDGE_RETRIEVED,
+        EventType.BACKGROUND_TASK_STARTED,
+        EventType.BACKGROUND_TASK_DONE,
     }
 )
 

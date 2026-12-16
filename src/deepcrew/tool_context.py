@@ -33,6 +33,9 @@ class ToolContext:
     tool_name: str
     queue: asyncio.Queue[StreamEvent | None] | None = field(default=None, repr=False)
 
+    # Longest the call may take, when it differs from the tool's own default.
+    timeout: float | None = None
+
     def emit(self, data: dict[str, Any], event: EventType = EventType.TOOL_PROGRESS) -> None:
         """
         Put an event for this call on the run's stream. A no-op without a stream.

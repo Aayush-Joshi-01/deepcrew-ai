@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import time
 from collections.abc import Awaitable
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from deepcrew.exceptions import ToolError
@@ -15,6 +17,7 @@ from deepcrew.tool_context import ToolContext, reset_tool_context, set_tool_cont
 from deepcrew.types import EventType, StreamEvent, ToolDef
 
 if TYPE_CHECKING:
+    from deepcrew.background import RunBackground
     from deepcrew.hooks import AgentHooks
 
 log = get_logger("runner")
@@ -34,6 +37,7 @@ class ToolEnv:
     agent_id: str
     hooks: AgentHooks | None = None
     queue: asyncio.Queue[StreamEvent | None] | None = None
+    background: RunBackground | None = None
 
 
 class _ToolDenied(Exception):
@@ -52,14 +56,19 @@ def tool_def_to_litellm(td: ToolDef) -> dict[str, Any]:
     }
 
 
-async def execute_tool(tc: dict[str, Any], tool_map: dict[str, ToolDef]) -> str:
+async def execute_tool(
+    tc: dict[str, Any], tool_map: dict[str, ToolDef], *, threaded: bool = False
+) -> str:
     """Call the function or MCP client behind a tool and return its result as text."""
     td = tool_map.get(tc["name"])
     if td is None:
         raise ToolError(f"Unknown tool: {tc['name']!r}")
 
     if td.function is not None:
-        result = td.function(**tc["args"])
+        if threaded and not inspect.iscoroutinefunction(td.function):
+            result = await asyncio.to_thread(td.function, **tc["args"])
+        else:
+            result = td.function(**tc["args"])
         if asyncio.iscoroutine(result):
             result = await result
     elif td.mcp_client is not None:
@@ -96,9 +105,18 @@ async def _run_with_hooks(tc: dict[str, Any], env: ToolEnv) -> str:
     if hooks and hooks.on_tool_start is not None:
         start = hooks.on_tool_start(tc["name"], tc["args"])
         await best_effort(start, "on_tool_start", tool=tc["name"])
-    result = await execute_tool(tc, env.tool_map)
-    if hooks and hooks.on_tool_end is not None:
-        await best_effort(hooks.on_tool_end(tc["name"], result), "on_tool_end", tool=tc["name"])
+    background = env.background
+    if background and background.handles(tc["name"]):
+        return await background.call(tc, partial(_execute, env=env, threaded=True))
+    return await _execute(tc, env=env)
+
+
+async def _execute(tc: dict[str, Any], *, env: ToolEnv, threaded: bool = False) -> str:
+    """Run the tool, then its ``on_tool_end`` hook, wherever the call is running."""
+    result = await execute_tool(tc, env.tool_map, threaded=threaded)
+    if env.hooks and env.hooks.on_tool_end is not None:
+        end = env.hooks.on_tool_end(tc["name"], result)
+        await best_effort(end, "on_tool_end", tool=tc["name"])
     return result
 
 

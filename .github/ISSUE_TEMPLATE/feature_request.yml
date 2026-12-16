@@ -44,6 +44,7 @@ body:
         - MCP
         - Chat sessions and compaction
         - Sandboxed code execution
+        - Background tasks
         - Knowledge, guardrails and planning
         - CLI
         - Documentation

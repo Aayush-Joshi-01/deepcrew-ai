@@ -17,6 +17,7 @@ from deepcrew import (
     DockerSandbox,
     E2BSandbox,
     EventType,
+    ExecResult,
     LocalSandbox,
     SandboxError,
     SandboxManager,
@@ -293,9 +294,13 @@ class _Exit(Exception):
 async def test_e2b_maps_the_sdk(monkeypatch):
     async def run(command, **options):
         options["on_stdout"]("from e2b\n")
-        if "boom" in command:
-            raise _Exit
-        return SimpleNamespace(exit_code=0)
+
+        async def wait():
+            if "boom" in command:
+                raise _Exit
+            return SimpleNamespace(exit_code=0)
+
+        return SimpleNamespace(wait=wait, kill=AsyncMock())
 
     remote = SimpleNamespace(
         sandbox_id="sbx",
@@ -330,3 +335,78 @@ async def test_e2b_without_the_sdk_says_how_to_install(monkeypatch):
 
     with pytest.raises(SandboxError, match=r"deepcrew-ai\[e2b\]"):
         await E2BSandbox().run_python("print(1)")
+
+
+@needs_docker
+async def test_docker_runs_commands_side_by_side_and_stops_only_one():
+    async with DockerSandbox() as sandbox:
+        await sandbox.write_file("a.txt", "kept")
+        slow = asyncio.create_task(sandbox.exec("sleep 30; echo late", timeout=60))
+        other = asyncio.create_task(sandbox.exec("sleep 4; echo survived", timeout=60))
+        await asyncio.sleep(1.5)
+        assert await asyncio.wait_for(sandbox.read_file("a.txt"), 3) == "kept"
+
+        slow.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await slow
+        assert (await other).stdout.strip() == "survived"
+        processes = await sandbox.exec("cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' ' '")
+        assert "sleep 30" not in processes.stdout
+        late = await sandbox.exec("sleep 30", timeout=1)
+        assert late.timed_out
+
+
+async def test_e2b_cancel_kills_the_remote_command():
+    running = asyncio.Event()
+
+    async def wait():
+        running.set()
+        await asyncio.sleep(60)
+
+    kill = AsyncMock()
+    sandbox = E2BSandbox(api_key="k")
+    sandbox._remote = SimpleNamespace(
+        commands=SimpleNamespace(run=AsyncMock(return_value=SimpleNamespace(wait=wait, kill=kill)))
+    )
+    sandbox._started = True
+    sdk = SimpleNamespace(
+        CommandExitException=type("Exit", (Exception,), {}),
+        TimeoutException=type("Timeout", (Exception,), {}),
+        SandboxException=type("Failed", (Exception,), {}),
+    )
+    with patch("deepcrew.sandbox.e2b._sdk", return_value=sdk):
+        command = asyncio.create_task(sandbox.exec("sleep 60"))
+        await running.wait()
+        command.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await command
+    kill.assert_awaited_once()
+
+
+async def test_docker_starts_nothing_while_it_is_stopping_processes():
+    sandbox = DockerSandbox()
+    sandbox._started = True
+    order = []
+
+    async def docker(*args, **_):
+        order.append("kill starts")
+        await asyncio.sleep(0.05)
+        order.append("kill ends")
+
+    async def process(spec, **_):
+        order.append("command")
+        if "sleep 60" in spec.argv:
+            await asyncio.sleep(60)
+        return ExecResult()
+
+    with (
+        patch.object(sandbox, "_docker", docker),
+        patch("deepcrew.sandbox.docker.run_process", process),
+    ):
+        first = asyncio.create_task(sandbox.exec("sleep 60"))
+        await asyncio.sleep(0.01)
+        first.cancel()
+        await asyncio.sleep(0.01)
+        await sandbox.exec("echo")
+        await asyncio.gather(first, return_exceptions=True)
+    assert order == ["command", "kill starts", "kill ends", "command"]

@@ -20,6 +20,9 @@ async def list_conversations(self, query: str | None = None, limit: int = 50, of
 async def rename(self, conversation_id: str, title: str) -> Conversation
 async def set_model(self, conversation_id: str, model: str | None) -> Conversation
 async def delete(self, conversation_id: str) -> None
+def tasks(self, conversation_id: str) -> BackgroundTasks
+def stream_notifications(self, conversation_id: str, *, timeout: float | None = None, policy: StreamPolicy | None = None) -> AsyncGenerator[StreamEvent, None]
+async def aclose(self) -> None
 async def history(self, conversation_id: str) -> list[ChatMessage]
 async def siblings(self, conversation_id: str, message_id: str) -> list[ChatMessage]
 async def switch_branch(self, conversation_id: str, message_id: str) -> Conversation

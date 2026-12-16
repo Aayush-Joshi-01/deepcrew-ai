@@ -67,6 +67,10 @@ async for event in chat.stream(conversation.id, "Again", policy=StreamPolicy.cha
     handle(event)
 ```
 
+## Background tasks
+
+`tasks(conversation_id)`, `stream_notifications(conversation_id, timeout=None, policy=None)` and `aclose()` belong to [background tasks](/tools/background-tasks).
+
 ## Branching
 
 Messages form a tree. Editing or regenerating adds a branch and keeps the old one.

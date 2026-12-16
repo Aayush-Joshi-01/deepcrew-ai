@@ -93,6 +93,7 @@
             "group": "Tools",
             "pages": [
               "tools/overview",
+              "tools/background-tasks",
               "tools/mcp",
               "tools/skills"
             ]

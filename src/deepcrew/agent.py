@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from pydantic import BaseModel
 
     from deepcrew.artifacts import ArtifactStore
+    from deepcrew.background import BackgroundConfig
     from deepcrew.context import ContextManager
     from deepcrew.episodic_memory import EpisodicMemory
     from deepcrew.guardrails import Guardrails
@@ -115,6 +116,9 @@ class Agent:
         Optional ``PlanningConfig``. The model keeps a to-do list of its work.
     knowledge:
         Optional ``Knowledge``. The model can search its documents and cite them.
+    background:
+        Optional ``BackgroundConfig``. The model can run tool calls in the
+        background, follow them and is told when they finish.
     """
 
     name: str
@@ -144,6 +148,7 @@ class Agent:
     guardrails: Guardrails | None = field(default=None)
     planning: PlanningConfig | None = field(default=None)
     knowledge: Knowledge | None = field(default=None)
+    background: BackgroundConfig | None = field(default=None)
 
     async def get_tool_defs(self) -> list[ToolDef]:
         """Discover and merge tools from all attached MCP servers, Python functions, and skills."""

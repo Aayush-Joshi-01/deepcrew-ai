@@ -6,7 +6,7 @@ description: "Signatures and docstrings for agents and runs."
 ## Agent
 
 ```python
-class Agent(name: str, model: str, system_prompt: str = '', mcps: list[MCPClient] = <factory>, tools: list[Callable[..., Any]] = <factory>, max_turns: int = 10, max_identical_tool_calls: int | None = None, temperature: float | None = None, max_tokens: int | None = None, extra_params: dict[str, Any] = <factory>, retry_policy: RetryPolicy | None = None, fallback_chain: FallbackChain | None = None, memory: MemoryProvider | None = None, loop_config: LoopConfig | None = None, skills: list[Skill] = <factory>, procedural_memory: ProceduralMemory | None = None, procedural_task_tag: str | None = None, episodic_memory: EpisodicMemory | None = None, response_model: type[BaseModel] | None = None, hooks: AgentHooks | None = None, context: ContextManager | None = None, follow_up_questions: int = 0, artifacts: ArtifactStore | None = None, code_execution: CodeExecutionConfig | None = None, guardrails: Guardrails | None = None, planning: PlanningConfig | None = None, knowledge: Knowledge | None = None) -> None
+class Agent(name: str, model: str, system_prompt: str = '', mcps: list[MCPClient] = <factory>, tools: list[Callable[..., Any]] = <factory>, max_turns: int = 10, max_identical_tool_calls: int | None = None, temperature: float | None = None, max_tokens: int | None = None, extra_params: dict[str, Any] = <factory>, retry_policy: RetryPolicy | None = None, fallback_chain: FallbackChain | None = None, memory: MemoryProvider | None = None, loop_config: LoopConfig | None = None, skills: list[Skill] = <factory>, procedural_memory: ProceduralMemory | None = None, procedural_task_tag: str | None = None, episodic_memory: EpisodicMemory | None = None, response_model: type[BaseModel] | None = None, hooks: AgentHooks | None = None, context: ContextManager | None = None, follow_up_questions: int = 0, artifacts: ArtifactStore | None = None, code_execution: CodeExecutionConfig | None = None, guardrails: Guardrails | None = None, planning: PlanningConfig | None = None, knowledge: Knowledge | None = None, background: BackgroundConfig | None = None) -> None
 ```
 
 ```text
@@ -93,6 +93,9 @@ planning:
     Optional ``PlanningConfig``. The model keeps a to-do list of its work.
 knowledge:
     Optional ``Knowledge``. The model can search its documents and cite them.
+background:
+    Optional ``BackgroundConfig``. The model can run tool calls in the
+    background, follow them and is told when they finish.
 ```
 
 ```python
@@ -260,7 +263,7 @@ The context of the tool call running now, or None outside a tool.
 ## ToolContext
 
 ```python
-class ToolContext(agent_id: str, tool_call_id: str, tool_name: str, queue: asyncio.Queue[StreamEvent | None] | None = None) -> None
+class ToolContext(agent_id: str, tool_call_id: str, tool_name: str, queue: asyncio.Queue[StreamEvent | None] | None = None, timeout: float | None = None) -> None
 ```
 
 ```text
@@ -282,6 +285,74 @@ Convert a Python function (optionally decorated with @tool) to a ToolDef.
 
 Generates a JSON Schema for the function parameters from type hints.
 Supports: str, int, float, bool, list, dict, Optional, Union, Literal, None.
+```
+
+## BackgroundConfig
+
+```python
+class BackgroundConfig(manager: BackgroundTasks | None = None, tools: list[str] | None = None, auto_background_after: float | None = None, timeout: float | None = 3600.0, wait_before_finishing: bool | None = None, notification_chars: int = 2000) -> None
+```
+
+```text
+Let the model run tool calls in the background.
+``Agent(background=BackgroundConfig())``.
+
+Without a ``manager``, tasks belong to one run: the run waits for them before
+finishing and stops any left over. With one, they outlive the run and are
+reported at the start of the next (``ChatSession`` keeps one per conversation).
+```
+
+## BackgroundTasks
+
+```python
+class BackgroundTasks(*, max_running: int = 8, max_output_chars: int = 30000, max_finished: int = 100) -> None
+```
+
+```text
+The background tasks of one run or conversation.
+
+Tasks live in this process: they do not survive a restart. Call
+:meth:`close` when done, or use ``async with``.
+```
+
+```python
+def start(self, job: Job, *, tool: str, description: str = '', tool_call_id: str = '', timeout: float | None = None, background: bool = True) -> BackgroundTask
+async def foreground(self, task: BackgroundTask, after: float | None = None) -> bool
+def get(self, task_id: str) -> BackgroundTask
+def list(self) -> builtins.list[BackgroundTask]
+def detach(self, tool_call_id: str | None = None) -> int
+async def stop(self, task_id: str) -> BackgroundTask
+async def wait(self, task_id: str | None = None, timeout: float | None = None) -> BackgroundTask | None
+def has_finished(self) -> bool
+def has_outstanding(self) -> bool
+def take_finished(self) -> builtins.list[BackgroundTask]
+def subscribe(self, listener: TaskListener) -> Callable[[], None]
+async def close(self) -> None
+```
+
+## BackgroundTask
+
+```python
+class BackgroundTask(id: str, tool: str, description: str = '', tool_call_id: str = '', status: TaskStatus = 'running', result: str = '', started_at: float = <factory>, ended_at: float | None = None, max_output_chars: int = 30000, background: bool = True, notified: bool = False, reported: bool = False, error: BaseException | None = None, timeout: float | None = None, limit: asyncio.Timeout | None = None, _output: str = '', _dropped: int = 0, _read: int = 0, runner: asyncio.Task[None] | None = None, detach_requested: asyncio.Event = <factory>) -> None
+```
+
+```text
+One tool call running, or run, apart from the turn that started it.
+```
+
+```python
+def append(self, text: str) -> None
+def read_new(self) -> str
+```
+
+## is_task_notification
+
+```python
+is_task_notification(message: dict[str, Any]) -> bool
+```
+
+```text
+Whether a history message is an automatic report about background tasks.
 ```
 
 ## Skill

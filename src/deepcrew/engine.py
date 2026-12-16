@@ -10,8 +10,8 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import asdict, dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Any
@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 import litellm
 
 from deepcrew.artifacts import artifact_tool_defs
+from deepcrew.background import run_background
 from deepcrew.content import extract_text
 from deepcrew.episodic_memory import Episode
 from deepcrew.exceptions import GuardrailError, MaxTurnsError
@@ -37,6 +38,7 @@ from deepcrew.types import AgentResult, EventType, StreamEvent, ToolDef
 
 if TYPE_CHECKING:
     from deepcrew.agent import Agent
+    from deepcrew.background import RunBackground
     from deepcrew.checkpoint import RunRecorder
     from deepcrew.observability import ObservabilityConfig
 
@@ -80,13 +82,19 @@ class _AgentRun:
         tool_defs: list[ToolDef],
         queue: EventQueue | None,
         observability: ObservabilityConfig | None,
+        *,
+        background: RunBackground | None = None,
     ) -> None:
         self.agent = agent
         self.agent_id = agent_id
         self.queue = queue
         self.obs = observability
-        self.schemas = [tool_def_to_litellm(td) for td in tool_defs]
-        self.env = ToolEnv({td.name: td for td in tool_defs}, agent_id, agent.hooks, queue)
+        self.background = background
+        schemas = [tool_def_to_litellm(td) for td in tool_defs]
+        self.schemas = [background.schema(s) for s in schemas] if background else schemas
+        self.env = ToolEnv(
+            {td.name: td for td in tool_defs}, agent_id, agent.hooks, queue, background
+        )
         self.prompt = Prompt(history=[])
         self.totals = _Totals()
         # Messages this run produces. Kept apart from history, which compaction rewrites.
@@ -149,8 +157,11 @@ class _AgentRun:
         """Take turns until the model answers or ``max_turns`` is spent."""
         for turn in range(self.turn + 1, self.agent.max_turns + 1):
             self.turn = turn
-            if await self._turn(turn) and await self._accept_answer():
+            answered = await self._turn(turn) and await self._accept_answer()
+            if answered and not self._owes_report():
                 return
+            if answered and turn < self.agent.max_turns:
+                await self._await_report()
         log.error(
             "max_turns exhausted",
             event="error",
@@ -160,6 +171,26 @@ class _AgentRun:
         raise MaxTurnsError(
             f"Agent {self.agent_id!r} reached max_turns={self.agent.max_turns} without finishing"
         )
+
+    def _owes_report(self) -> bool:
+        """Whether the run must go on because a background task is still to be reported."""
+        background = self.background
+        return bool(background and background.waits and background.manager.has_outstanding())
+
+    async def _await_report(self) -> None:
+        """Wait for a task to end; the next turn tells the model."""
+        if self.background:
+            await self.background.manager.wait()
+        # The answer so far stays in the conversation; the report follows it.
+        said = {"role": "assistant", "content": self.answer.text}
+        self.prompt.history.append(said)
+        self.produced.append(said)
+
+    def _deliver_notification(self) -> None:
+        note = self.background.notification() if self.background else None
+        if note:
+            self.prompt.history.append(note)
+            self.produced.append(note)
 
     async def check_input(self, messages: list[dict[str, Any]]) -> None:
         """Refuse the request before any model sees it."""
@@ -235,6 +266,7 @@ class _AgentRun:
         step: dict[str, Any] = {"agent_id": self.agent_id, "step": f"turn:{turn}", "turn": turn}
         log.debug("turn start", event="step_start", max_turns=self.agent.max_turns, **step)
 
+        self._deliver_notification()
         reply = await self._call_model()
         self.answer = reply
         log.trace(
@@ -459,10 +491,8 @@ async def run_agent_turns(  # pylint: disable=too-many-arguments  # mirrors run_
     agent_id = agent_id or agent.name
     if tool_defs is None:
         tool_defs = await agent.get_tool_defs()
-    tool_defs = [*tool_defs, *_feature_tools(agent)]
-
-    async with code_tools(agent.code_execution) as sandbox_tools:
-        run = _AgentRun(agent, agent_id, [*tool_defs, *sandbox_tools], queue, observability)
+    async with _run_tools_for(agent, tool_defs, queue, agent_id) as (tools, background):
+        run = _AgentRun(agent, agent_id, tools, queue, observability, background=background)
         finished = bool(recorder and recorder.previous and recorder.previous.status == "done")
         result = await _drive(run, messages, transcript, recorder)
     if not finished and record_episode and agent.episodic_memory:
@@ -470,6 +500,32 @@ async def run_agent_turns(  # pylint: disable=too-many-arguments  # mirrors run_
         query = _last_user_text(messages or run.prompt.history) or run.prompt.query
         await record_agent_episode(agent.episodic_memory, result, query, queue)
     return result
+
+
+@asynccontextmanager
+async def _run_tools_for(
+    agent: Agent, tool_defs: list[ToolDef], queue: EventQueue | None, agent_id: str
+) -> AsyncIterator[tuple[list[ToolDef], RunBackground | None]]:
+    """Every tool of one run, with the sandbox and background state behind them."""
+    eligible = {td.name for td in tool_defs}
+    async with code_tools(agent.code_execution) as sandbox_tools:
+        eligible |= _background_code_tools(agent, sandbox_tools)
+        # Closed before the sandbox, so no task is left using it.
+        async with run_background(agent.background, eligible, queue, agent_id) as background:
+            followers = background.tool_defs() if background else []
+            tools = [*tool_defs, *_feature_tools(agent), *sandbox_tools, *followers]
+            yield tools, background
+
+
+def _background_code_tools(agent: Agent, sandbox_tools: list[ToolDef]) -> set[str]:
+    """Sandbox tools that may run in the background: only if the sandbox lasts as long."""
+    config, code = agent.background, agent.code_execution
+    if not config or not code:
+        return set()
+    if config.manager and not (code.sandbox or code.manager):
+        return set()
+    runs = {"run_python", "run_command", "install_packages"}
+    return runs & {td.name for td in sandbox_tools}
 
 
 def _feature_tools(agent: Agent) -> list[ToolDef]:

@@ -57,6 +57,10 @@ class ArtifactError(DeepCrewError):
     """An invalid artifact id or change."""
 
 
+class BackgroundTaskError(DeepCrewError):
+    """Unknown background task, or too many already running."""
+
+
 class CheckpointError(DeepCrewError):
     """A run could not be checkpointed, resumed or forked."""
 

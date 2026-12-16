@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import shlex
 import uuid
 from functools import partial
@@ -97,15 +98,20 @@ class E2BSandbox(Sandbox):
         err = OutputBuffer("stderr", self.max_output_chars, on_output)
         exit_code, timed_out = 0, False
         try:
-            done = await self._remote.commands.run(
+            handle = await self._remote.commands.run(
                 command,
+                background=True,  # gives a handle, so a cancelled command can be killed
                 cwd=WORKSPACE,
                 timeout=timeout,
                 on_stdout=out.add,
                 on_stderr=err.add,
                 retain_output=False,
             )
-            exit_code = done.exit_code
+            try:
+                exit_code = (await handle.wait()).exit_code
+            except asyncio.CancelledError:
+                await asyncio.shield(handle.kill())
+                raise
         except sdk.CommandExitException as exc:  # any non-zero exit
             exit_code = exc.exit_code
         except sdk.TimeoutException:

@@ -7,7 +7,7 @@ packages = ["src/deepcrew"]
 
 [project]
 name = "deepcrew-ai"
-version = "0.7.1"
+version = "0.8.0"
 description = "Multi-agent spawning library with a self-improving loop (verifier, adaptive budget, branching, skill distillation), procedural and episodic memory, APEX synthesis, bounded nested spawning, structured logging, and observability"
 readme = "README.md"
 license = { text = "AGPL-3.0-or-later" }

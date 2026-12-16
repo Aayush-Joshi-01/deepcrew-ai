@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from deepcrew.agent import Agent
+from deepcrew.background import BackgroundTasks, is_task_notification
 from deepcrew.chat.models import ChatMessage, Conversation
 from deepcrew.chat.store import ChatStore, InMemoryChatStore
 from deepcrew.content import ContentPart, TextPart, extract_text
@@ -82,6 +83,7 @@ class ChatSession:
         self.store = store or InMemoryChatStore()
         self.context = context or agent.context
         self._locks: dict[str, asyncio.Lock] = {}
+        self._tasks: dict[str, BackgroundTasks] = {}
 
     # --- conversations ----------------------------------------------------
 
@@ -131,6 +133,41 @@ class ChatSession:
         if code and code.manager:
             await code.manager.close(conversation_id)
         self._locks.pop(conversation_id, None)
+        tasks = self._tasks.pop(conversation_id, None)
+        if tasks:
+            await tasks.close()
+
+    # --- background tasks -------------------------------------------------
+
+    def tasks(self, conversation_id: str) -> BackgroundTasks:
+        """The conversation's background tasks, kept between turns."""
+        if conversation_id not in self._tasks:
+            self._tasks[conversation_id] = BackgroundTasks()
+        return self._tasks[conversation_id]
+
+    async def stream_notifications(
+        self,
+        conversation_id: str,
+        *,
+        timeout: float | None = None,  # noqa: ASYNC109 - how long to wait for a task
+        policy: StreamPolicy | None = None,
+    ) -> AsyncGenerator[StreamEvent, None]:
+        """
+        Wait for a background task to finish, then stream the reply to its report.
+
+        Yields nothing if no task is running or the time runs out.
+        """
+        tasks = self.tasks(conversation_id)
+        if await tasks.wait(timeout=timeout) is None:
+            return
+        async for event in self._stream(conversation_id, None, None, policy, only_if=tasks):
+            yield event
+
+    async def aclose(self) -> None:
+        """Stop every conversation's background tasks."""
+        for tasks in self._tasks.values():
+            await tasks.close()
+        self._tasks.clear()
 
     # --- messages and branches --------------------------------------------
 
@@ -188,7 +225,11 @@ class ChatSession:
         parts = [f"# {conversation.title or 'Conversation'}"]
         for stored in history:
             text = extract_text(stored.message.get("content"))
-            if stored.role in ("user", "assistant") and text:
+            if (
+                stored.role in ("user", "assistant")
+                and text
+                and not is_task_notification(stored.message)
+            ):
                 parts.append(f"## {stored.role.title()}\n\n{text}")
         return "\n\n".join(parts) + "\n"
 
@@ -228,7 +269,14 @@ class ChatSession:
     ) -> AsyncGenerator[StreamEvent, None]:
         """Answer the last user message again, keeping the old answer as a branch."""
         history = await self.history(conversation_id)
-        last_user = next((m for m in reversed(history) if m.role == "user"), None)
+        last_user = next(
+            (
+                m
+                for m in reversed(history)
+                if m.role == "user" and not is_task_notification(m.message)
+            ),
+            None,
+        )
         if last_user is None:
             raise ChatError("There is no user message to answer")
         async for event in self._stream(conversation_id, None, last_user.id, policy):
@@ -265,9 +313,13 @@ class ChatSession:
         message: dict[str, Any] | None,
         branch_from: str | None,
         policy: StreamPolicy | None,
+        *,
+        only_if: BackgroundTasks | None = None,
     ) -> AsyncGenerator[StreamEvent, None]:
         queue: Queue = asyncio.Queue()
-        task = asyncio.create_task(self._run_to_queue(conversation_id, message, branch_from, queue))
+        task = asyncio.create_task(
+            self._run_to_queue(conversation_id, message, branch_from, queue, only_if=only_if)
+        )
         events = queue_to_stream(queue, task)
         try:
             async for event in events:
@@ -282,9 +334,14 @@ class ChatSession:
         message: dict[str, Any] | None,
         branch_from: str | None,
         queue: Queue,
+        *,
+        only_if: BackgroundTasks | None = None,
     ) -> None:
         try:
             async with self._lock(conversation_id):
+                # A turn that ran in the meantime may have delivered the report already.
+                if only_if and not only_if.has_finished():
+                    return
                 conversation = await self.get(conversation_id)
                 if branch_from is not None:
                     conversation.head_id = branch_from or None
@@ -341,8 +398,12 @@ class ChatSession:
         code = self.agent.code_execution
         if code:
             code = dataclasses.replace(code, session_key=conversation.id)
+        background = self.agent.background
+        if background:
+            background = dataclasses.replace(background, manager=self.tasks(conversation.id))
         return dataclasses.replace(
             self.agent,
+            background=background,
             artifacts=artifacts.scoped(conversation.id) if artifacts else None,
             code_execution=code,
             model=conversation.model or self.agent.model,
@@ -353,7 +414,7 @@ class ChatSession:
     async def _keep_partial(self, conversation: Conversation, turn: _Turn) -> None:
         messages = list(turn.transcript)
         text = "".join(turn.partial)
-        if text and not (messages and messages[-1].get("content") == text):
+        if text and not any(m.get("content") == text for m in messages):
             messages.append({"role": "assistant", "content": text})
         for message in messages:
             await self._append(conversation, message, {"interrupted": True})
@@ -368,7 +429,7 @@ class ChatSession:
             conversation_id=conversation.id,
             message=message,
             parent_id=conversation.head_id,
-            metadata=metadata or {},
+            metadata={**(metadata or {}), **_origin(message)},
         )
         await self.store.add_message(stored)
         conversation.head_id = stored.id
@@ -431,6 +492,11 @@ def _find(messages: list[ChatMessage], message_id: str) -> ChatMessage:
         if message.id == message_id and message.kind == "message":
             return message
     raise ChatError(f"No message {message_id!r} in this conversation")
+
+
+def _origin(message: dict[str, Any]) -> dict[str, Any]:
+    """Marks messages the library wrote itself, so a UI can show them differently."""
+    return {"background": True} if is_task_notification(message) else {}
 
 
 def _path(messages: list[ChatMessage], head_id: str | None) -> list[ChatMessage]:
