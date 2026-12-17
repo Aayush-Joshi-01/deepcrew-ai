@@ -79,6 +79,7 @@ class LLMGuardrail(Guardrail):
                 self.model or model,
                 prompt,
                 system=_JUDGE,
+                source="guardrail",
                 response_format={"type": "json_object"},
             )
         except Exception:  # pylint: disable=broad-exception-caught  # an unchecked text fails

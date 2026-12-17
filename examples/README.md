@@ -9,6 +9,7 @@ docstring at the top of each file for required environment variables (API keys) 
 | `chat_sessions.py` | Multi-turn chat: managed `ChatSession` or self-managed history, with compaction. |
 | `artifacts_and_checkpoints.py` | Versioned artifacts and a resumable run (Gemini). |
 | `guardrails_and_knowledge.py` | Answers from documents with citations, checked by a guardrail (Gemini). |
+| `usage_limits.py` | Cap a run's cost and print where it went (Gemini). |
 | `background_tasks.py` | A slow tool run in the background (Gemini). |
 | `code_execution.py` | Running code in a Docker sandbox with approval (Gemini). |
 | `workflow_example.py` | `WorkflowBuilder` DAG, streaming and non-streaming. |

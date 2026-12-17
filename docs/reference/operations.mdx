@@ -219,3 +219,13 @@ Raised when a memory provider operation fails.
 ```text
 Unknown background task, or too many already running.
 ```
+
+## LimitReachedError
+
+```python
+class LimitReachedError(limit: str, value: float, maximum: float) -> None
+```
+
+```text
+A run hit a ``RunLimits`` cap and ``on_limit`` is ``"raise"``.
+```

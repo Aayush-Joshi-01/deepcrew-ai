@@ -384,7 +384,10 @@ class ChatSession:
             "model": result.model,
             "input_tokens": result.input_tokens,
             "output_tokens": result.output_tokens,
+            "context_tokens": result.context_tokens,
             "cost_usd": result.cost_usd,
+            "total_cost_usd": result.total_usage.cost_usd,
+            "stopped_by": result.stopped_by,
             "follow_ups": result.follow_ups,
         }
         for index, produced in enumerate(result.messages, start=1):

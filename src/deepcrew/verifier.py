@@ -97,7 +97,11 @@ class Verifier:
     async def _ask_for_grade(self, model: str, prompt: str, system: str) -> dict[str, Any]:
         try:
             raw = await ask_once(
-                model, prompt, system=system, response_format={"type": "json_object"}
+                model,
+                prompt,
+                system=system,
+                source="verifier",
+                response_format={"type": "json_object"},
             )
         except Exception:  # pylint: disable=broad-exception-caught  # grade as 0
             log.warning("verifier call failed; scoring the answer 0", exc_info=True)
@@ -124,7 +128,9 @@ class Verifier:
             'Respond with ONLY valid JSON: {"needs_decomposition": true|false}'
         )
         try:
-            raw = await ask_once(model, prompt, response_format={"type": "json_object"})
+            raw = await ask_once(
+                model, prompt, source="verifier", response_format={"type": "json_object"}
+            )
             data = parse_json_object(raw) or {}
             value = data.get("needs_decomposition")
             if isinstance(value, bool):

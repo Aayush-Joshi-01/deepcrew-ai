@@ -61,6 +61,7 @@ async def draft_plan(config: PlanningConfig, request: str, model: str) -> list[d
             config.model or model,
             request,
             system=_PLANNER,
+            source="planner",
             response_format={"type": "json_object"},
         )
     except Exception:  # pylint: disable=broad-exception-caught  # planning is optional

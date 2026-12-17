@@ -18,6 +18,7 @@ from deepcrew.logging_config import get_logger
 from deepcrew.procedural_memory import ProceduralMemory
 from deepcrew.skills import FunctionSkill, SkillRegistry
 from deepcrew.types import AgentResult, EventType, StreamEvent, ToolDef
+from deepcrew.usage import usage_scope
 from deepcrew.verifier import Verifier, VerifierFeedback
 
 if TYPE_CHECKING:
@@ -123,7 +124,10 @@ async def run_agent_loop(
             agent, messages, tool_defs=tool_defs, queue=queue, agent_id=agent_id
         )
     refinement = _Refinement(agent, agent.loop_config, queue, agent_id or agent.name, tool_defs)
-    return await refinement.run(messages)
+    with usage_scope() as ledger:
+        result = await refinement.run(messages)
+    result.usage_by_source = ledger.snapshot()
+    return result
 
 
 class _Refinement:

@@ -7,6 +7,24 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [0.9.0] — 2026-12-17 — Usage ledger and run limits
+
+New features are opt-in.
+
+### Added
+- `AgentResult.context_tokens`: the size of the last request, what the context window holds now.
+  Also in `USAGE` and `AGENT_DONE` events, `RunTelemetry` and chat message metadata.
+  `input_tokens` is still the sum over all calls.
+- Usage ledger: `AgentResult`, `WorkflowResult` and `OrchestratorResult` get `usage_by_source` and
+  `total_usage`, counting sub-agents, the router, APEX, verifier, guardrails, planner and
+  compaction summaries as well as the agent's own turns. `Usage`, `UsageLedger`.
+- `Agent(limits=RunLimits(...))`: caps on cost, tokens, time and turns for a run. At a limit the
+  model writes a final answer from what it has (`stopped_by` says which limit), or
+  `LimitReachedError` is raised with `on_limit="raise"`.
+- `LIMIT_REACHED` event.
+
+---
+
 ## [0.8.0] — 2026-12-17 — Background tasks
 
 New features are opt-in.
@@ -548,6 +566,7 @@ additions are opt-in and fully backward compatible — an unconfigured `LoopConf
 - 37 unit tests; all passing on Python 3.13
 - 4 runnable examples
 
+[0.9.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Aayush-Joshi-01/deepcrew-ai/compare/v0.6.1...v0.7.0

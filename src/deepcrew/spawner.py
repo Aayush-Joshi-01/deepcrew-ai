@@ -60,7 +60,9 @@ class ToolAllocator:
         )
 
         try:
-            answer = await ask_once(self._model, prompt, response_format={"type": "json_object"})
+            answer = await ask_once(
+                self._model, prompt, source="spawner", response_format={"type": "json_object"}
+            )
             raw = answer or "[]"
             # The model may return {"tools": [...]} or a bare array
             parsed = json.loads(raw)

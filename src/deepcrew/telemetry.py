@@ -35,6 +35,7 @@ class LLMCall:
     latency_ms: float = 0.0
     ttft_ms: float | None = None
     context_used_pct: float | None = None
+    context_tokens: int = 0
 
 
 @dataclass

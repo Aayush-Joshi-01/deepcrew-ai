@@ -6,8 +6,8 @@ Security fixes are applied to the latest released minor version.
 
 | Version | Supported |
 | --- | --- |
-| 0.8.x | Yes |
-| < 0.8 | No |
+| 0.9.x | Yes |
+| < 0.9 | No |
 
 ## Fixed in 0.7.1
 

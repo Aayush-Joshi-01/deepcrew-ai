@@ -21,6 +21,7 @@ from deepcrew.memory.base import MemoryProvider
 from deepcrew.memory.inmemory import InMemoryProvider
 from deepcrew.models.catalog import estimate_cost
 from deepcrew.types import ToolDef
+from deepcrew.usage import record_usage
 
 log = get_logger("context")
 
@@ -177,11 +178,13 @@ class SummarizeHistory(CompactionStrategy):
         usage: Any = getattr(response, "usage", None)
         tokens_in = getattr(usage, "prompt_tokens", 0) or 0
         tokens_out = getattr(usage, "completion_tokens", 0) or 0
+        cost = estimate_cost(summary_model, tokens_in, tokens_out)
+        record_usage("context", tokens_in, tokens_out, cost)
         return StrategyResult(
             messages=parts.assemble([summary_message(summary)]),
             summary=summary,
             summarized_count=len(old),
-            cost_usd=estimate_cost(summary_model, tokens_in, tokens_out),
+            cost_usd=cost,
             input_tokens=tokens_in,
             output_tokens=tokens_out,
             model=summary_model,

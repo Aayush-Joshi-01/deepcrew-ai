@@ -19,6 +19,7 @@ from deepcrew.runner import run_agent
 from deepcrew.spawner import ToolAllocator, make_spawn_tool
 from deepcrew.stream import StreamPolicy, filter_stream, make_error_event, queue_to_stream
 from deepcrew.types import AgentResult, EventType, OrchestratorResult, StreamEvent, ToolDef
+from deepcrew.usage import usage_scope
 from deepcrew.verifier import Verifier
 
 litellm.drop_params = True
@@ -218,8 +219,11 @@ class Orchestrator:
         how many attachments exist.
         """
         queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
-        task = asyncio.create_task(self._orchestrate(query, queue, attachments=attachments))
-        return _collect_result([event async for event in queue_to_stream(queue, task)])
+        with usage_scope() as ledger:
+            task = asyncio.create_task(self._orchestrate(query, queue, attachments=attachments))
+            result = _collect_result([event async for event in queue_to_stream(queue, task)])
+        result.usage_by_source = ledger.snapshot()
+        return result
 
     def stream(
         self,
@@ -390,6 +394,7 @@ class Orchestrator:
             self.router_model,
             router_query,
             system=system,
+            source="router",
             response_format={"type": "json_object"},
         )
         routing = parse_json_object(raw)

@@ -22,7 +22,7 @@ from deepcrew.artifacts import artifact_tool_defs
 from deepcrew.background import run_background
 from deepcrew.content import extract_text
 from deepcrew.episodic_memory import Episode
-from deepcrew.exceptions import GuardrailError, MaxTurnsError
+from deepcrew.exceptions import GuardrailError, LimitReachedError, MaxTurnsError
 from deepcrew.guardrails import first_failure
 from deepcrew.llm_stream import Reply, ReplyReader
 from deepcrew.logging_config import elapsed_ms, get_logger
@@ -35,6 +35,7 @@ from deepcrew.sandbox.tools import code_tools
 from deepcrew.structured import parse_structured_output
 from deepcrew.tool_exec import ToolEnv, best_effort, dispatch_tool, tool_def_to_litellm
 from deepcrew.types import AgentResult, EventType, StreamEvent, ToolDef
+from deepcrew.usage import UsageLedger, current_ledger, usage_scope
 
 if TYPE_CHECKING:
     from deepcrew.agent import Agent
@@ -97,6 +98,10 @@ class _AgentRun:
         )
         self.prompt = Prompt(history=[])
         self.totals = _Totals()
+        self.ledger = current_ledger() or UsageLedger()
+        self.started_at = time.monotonic()
+        self.context_tokens = 0
+        self.stopped_by: str | None = None
         # Messages this run produces. Kept apart from history, which compaction rewrites.
         self.produced: list[dict[str, Any]] = []
         self.answer = Reply()
@@ -118,6 +123,8 @@ class _AgentRun:
             "episodes_recalled": self.prompt.episodes_recalled,
             "query": self.prompt.query,
             "totals": asdict(self.totals),
+            "usage": self.ledger.dump(),
+            "context_tokens": self.context_tokens,
             "pending": self.pending,
             "results": dict(self.results),
             "answer": {"text": self.answer.text, "follow_ups": self.answer.follow_ups},
@@ -135,6 +142,8 @@ class _AgentRun:
         self.turn = state["turn"]
         self.rejections = state.get("rejections", 0)
         self.totals = _Totals(**state["totals"])
+        self.ledger.load(state.get("usage", {}))
+        self.context_tokens = state.get("context_tokens", 0)
         self.answer = Reply(**state["answer"])
         if state["pending"]:
             saved = state["results"]
@@ -156,6 +165,8 @@ class _AgentRun:
     async def run_turns(self) -> None:
         """Take turns until the model answers or ``max_turns`` is spent."""
         for turn in range(self.turn + 1, self.agent.max_turns + 1):
+            if await self._stop_at_limit():
+                return
             self.turn = turn
             answered = await self._turn(turn) and await self._accept_answer()
             if answered and not self._owes_report():
@@ -171,6 +182,50 @@ class _AgentRun:
         raise MaxTurnsError(
             f"Agent {self.agent_id!r} reached max_turns={self.agent.max_turns} without finishing"
         )
+
+    async def _stop_at_limit(self) -> bool:
+        """Act on a reached ``RunLimits`` cap. True if the run is over."""
+        limits = self.agent.limits
+        if limits is None:
+            return False
+        total = self.ledger.total
+        hit = limits.exceeded(
+            cost=total.cost_usd,
+            tokens=total.total_tokens,
+            seconds=time.monotonic() - self.started_at,
+            turns=self.turn,
+        )
+        if hit is None:
+            return False
+        name, value, maximum = hit
+        action = limits.on_limit
+        log.warning(
+            "run limit reached",
+            event=EventType.LIMIT_REACHED.value,
+            agent_id=self.agent_id,
+            limit=name,
+            value=value,
+            maximum=maximum,
+            action=action,
+        )
+        await self.emit(
+            EventType.LIMIT_REACHED,
+            {"limit": name, "value": value, "maximum": maximum, "action": action},
+        )
+        if action == "raise":
+            raise LimitReachedError(name, value, maximum)
+        self.stopped_by = name
+        self.prompt.history.append(
+            {
+                "role": "user",
+                "content": (
+                    f"You have used up this run's budget ({name}). Do not call any more tools. "
+                    "Answer now with what you have, and say what is left undone."
+                ),
+            }
+        )
+        self.answer = await self._call_model(final=True)
+        return True
 
     def _owes_report(self) -> bool:
         """Whether the run must go on because a background task is still to be reported."""
@@ -309,7 +364,7 @@ class _AgentRun:
             )
         history[:] = result.messages
 
-    def _request_kwargs(self) -> dict[str, Any]:
+    def _request_kwargs(self, *, final: bool = False) -> dict[str, Any]:
         agent = self.agent
         kwargs: dict[str, Any] = {
             "model": agent.model,
@@ -318,7 +373,8 @@ class _AgentRun:
             "stream_options": {"include_usage": True},
         }
         if self.schemas:
-            kwargs.update(tools=self.schemas, tool_choice="auto")
+            # The tools stay listed, because some providers need them for the history.
+            kwargs.update(tools=self.schemas, tool_choice="none" if final else "auto")
         if agent.temperature is not None:
             kwargs["temperature"] = agent.temperature
         if agent.max_tokens is not None:
@@ -348,11 +404,11 @@ class _AgentRun:
             await self._fit_context(force=True)
             return await request()
 
-    async def _call_model(self) -> Reply:
+    async def _call_model(self, *, final: bool = False) -> Reply:
         await self._fit_context()
         used = [self.agent.model]
         started = time.perf_counter()
-        kwargs = self._request_kwargs()
+        kwargs = self._request_kwargs(final=final)
         with llm_span(self.obs, self.agent.model, self.agent_id):
             response = await self._open_stream(kwargs, used)
         reader = ReplyReader(self.queue, self.agent_id, follow_ups=self.prompt.follow_ups)
@@ -360,6 +416,8 @@ class _AgentRun:
 
         cost = estimate_cost(used[0], reply.input_tokens, reply.output_tokens, usage=reply.usage)
         self.totals.add(reply, cost)
+        self.ledger.record(self.agent_id, reply.input_tokens, reply.output_tokens, cost)
+        self.context_tokens = reply.input_tokens
         await self.emit(EventType.USAGE, _usage_data(used[0], reply, cost, elapsed_ms(started)))
         return reply
 
@@ -466,6 +524,9 @@ class _AgentRun:
             messages=[*self.produced, {"role": "assistant", "content": self.answer.text}],
             cost_usd=self.totals.cost_usd,
             follow_ups=self.answer.follow_ups or [],
+            context_tokens=self.context_tokens,
+            stopped_by=self.stopped_by,
+            usage_by_source=self.ledger.snapshot(),
         )
 
 
@@ -491,10 +552,11 @@ async def run_agent_turns(  # pylint: disable=too-many-arguments  # mirrors run_
     agent_id = agent_id or agent.name
     if tool_defs is None:
         tool_defs = await agent.get_tool_defs()
-    async with _run_tools_for(agent, tool_defs, queue, agent_id) as (tools, background):
-        run = _AgentRun(agent, agent_id, tools, queue, observability, background=background)
-        finished = bool(recorder and recorder.previous and recorder.previous.status == "done")
-        result = await _drive(run, messages, transcript, recorder)
+    with usage_scope():
+        async with _run_tools_for(agent, tool_defs, queue, agent_id) as (tools, background):
+            run = _AgentRun(agent, agent_id, tools, queue, observability, background=background)
+            finished = bool(recorder and recorder.previous and recorder.previous.status == "done")
+            result = await _drive(run, messages, transcript, recorder)
     if not finished and record_episode and agent.episodic_memory:
         # A resumed run has no new messages; its request is in the restored history.
         query = _last_user_text(messages or run.prompt.history) or run.prompt.query
@@ -621,7 +683,10 @@ async def _report_done(run: _AgentRun, result: AgentResult, duration_ms: float) 
     usage: dict[str, Any] = {
         "input_tokens": result.input_tokens,
         "output_tokens": result.output_tokens,
+        "context_tokens": result.context_tokens,
     }
+    if result.stopped_by:
+        usage["stopped_by"] = result.stopped_by
     if result.follow_ups:
         await run.emit(EventType.FOLLOW_UPS, {"questions": result.follow_ups})
     await run.emit(EventType.AGENT_DONE, usage)
@@ -669,6 +734,8 @@ def _usage_data(model: str, reply: Reply, cost: float | None, latency_ms: float)
         "model": model,
         "input_tokens": reply.input_tokens,
         "output_tokens": reply.output_tokens,
+        # What the context window holds now: this request's input, not a running sum.
+        "context_tokens": reply.input_tokens,
         "cost_usd": cost,
         "latency_ms": latency_ms,
         "ttft_ms": reply.ttft_ms,

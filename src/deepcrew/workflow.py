@@ -16,6 +16,7 @@ from deepcrew.observability import ObservabilityConfig, workflow_step_span
 from deepcrew.runner import resume_agent, run_agent
 from deepcrew.stream import StreamPolicy, filter_stream, make_error_event, queue_to_stream
 from deepcrew.types import AgentResult, EventType, StreamEvent, WorkflowResult
+from deepcrew.usage import usage_scope
 
 log = get_logger("workflow")
 
@@ -155,22 +156,23 @@ class WorkflowBuilder:
         levels = _topological_levels(self._nodes, self._deps)
         outputs: dict[str, AgentResult] = {}
 
-        for level in levels:
-            tasks = [
-                _run_node(
-                    self._nodes[name],
-                    initial_input,
-                    outputs,
-                    observability=self._observability,
-                    checkpoints=checkpoints,
-                )
-                for name in level
-            ]
-            results = await asyncio.gather(*tasks, return_exceptions=True)
-            for name, result in zip(level, results, strict=False):
-                if isinstance(result, BaseException):
-                    raise result
-                outputs[name] = result
+        with usage_scope() as ledger:
+            for level in levels:
+                tasks = [
+                    _run_node(
+                        self._nodes[name],
+                        initial_input,
+                        outputs,
+                        observability=self._observability,
+                        checkpoints=checkpoints,
+                    )
+                    for name in level
+                ]
+                results = await asyncio.gather(*tasks, return_exceptions=True)
+                for name, result in zip(level, results, strict=False):
+                    if isinstance(result, BaseException):
+                        raise result
+                    outputs[name] = result
 
         sink = _find_sink(self._nodes, self._deps)
         return WorkflowResult(
@@ -178,6 +180,7 @@ class WorkflowBuilder:
             final_output=outputs.get(sink) if sink else None,
             total_input_tokens=sum(r.input_tokens for r in outputs.values()),
             total_output_tokens=sum(r.output_tokens for r in outputs.values()),
+            usage_by_source=ledger.snapshot(),
         )
 
     def stream(

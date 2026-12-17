@@ -22,6 +22,7 @@ pip install deepcrew-ai
 <details>
 <summary><strong>Table of contents</strong></summary>
 
+- [What's new in v0.9.0 — Usage and limits](#whats-new-in-v090--usage-and-limits)
 - [What's new in v0.8.0 — Background tasks](#whats-new-in-v080--background-tasks)
 - [Security fix in v0.7.1](#security-fix-in-v071)
 - [What's new in v0.7.0 — Chat, Sandboxes & Knowledge](#whats-new-in-v070--chat-sandboxes--knowledge)
@@ -56,6 +57,24 @@ pip install deepcrew-ai
 - [License](#license)
 
 </details>
+
+---
+
+## What's new in v0.9.0 — Usage and limits
+
+Know what a run cost, where, and stop it before it costs too much.
+
+```python
+from deepcrew import Agent, RunLimits
+
+agent = Agent(name="dev", model="openai/gpt-4o", limits=RunLimits(max_cost_usd=0.50))
+result = await run_agent(agent, messages)
+result.total_usage.cost_usd   # including sub-agents, judges and summaries
+result.usage_by_source        # where it went
+result.context_tokens         # what the context window holds now
+```
+
+See [usage and limits](https://deepcrew-ai.aayushjoshi.dev/operations/usage-limits).
 
 ---
 
@@ -247,6 +266,7 @@ spawning bounded recursion. Every addition is opt-in and fully backward compatib
 - **Python function tools** — `@tool` decorator; JSON Schema auto-generated from type hints
 - **Self-improving loop** — `LoopConfig` + `Verifier`: scored refinement, adaptive early-stop, self-consistency branching, skill distillation
 - **Bounded agent spawning** — agents spawn sub-agents mid-run, hard-capped by `max_spawn_depth`
+- **Usage and limits** — one ledger of what a run spent, and caps on cost, tokens, time and turns
 - **Background tasks** — slow tools run without blocking; the model is told when they finish
 - **Skills** — reusable capability bundles exposed to the LLM as tools
 - **Three memory types** — semantic (`MemoryProvider`), procedural (`ProceduralMemory`, an evolving playbook) and episodic (`EpisodicMemory`, a log of past runs recalled before each run)
@@ -943,6 +963,7 @@ All events have `event` (EventType), `agent_id` (str), and `data` (dict).
 | Tools | `tool_args_delta`, `tool_call`, `tool_progress`, `tool_result`, `tool_denied` |
 | Features | `artifact_created`, `artifact_updated`, `sandbox_start`, `sandbox_output`, `sandbox_exit`, `plan_updated`, `knowledge_retrieved`, `guardrail_failed`, `compaction_start`, `compaction_done`, `checkpoint_saved` |
 | Background | `background_task_started`, `background_task_done`, `background_notification` |
+| Limits | `limit_reached` |
 | Memory | `memory_retrieve`, `memory_store`, `episode_recalled`, `episode_recorded`, `playbook_updated` |
 | Multi-agent and reliability | `spawn_agent`, `apex_start`, `apex_done`, `loop_iteration`, `verifier_scored`, `branch_selected`, `skill_extracted`, `retry_attempt`, `fallback_triggered` |
 

@@ -1,0 +1,117 @@
+---
+title: "Usage and limits"
+description: "See what a run spent, where, and cap it."
+---
+
+<Prompt description="Add usage tracking and limits with an AI assistant" actions={["copy", "cursor"]}>
+I'm building a Python project with the deepcrew-ai library (pip install deepcrew-ai). I want to show what each run costs and how full the context is, and stop runs that spend too much.
+
+First confirm the import paths and signatures against the installed package version, then write working code for my use case and explain the edge cases I should handle.
+
+My use case: [describe what you're building here]
+</Prompt>
+
+```python
+from deepcrew import Agent, RunLimits, run_agent
+
+agent = Agent(
+    name="dev",
+    model="openai/gpt-4o",
+    tools=[run_tests],
+    limits=RunLimits(max_cost_usd=0.50, max_seconds=120),
+)
+result = await run_agent(agent, [{"role": "user", "content": "Fix the failing tests."}])
+
+print(result.context_tokens)             # what the context window holds now
+print(result.total_usage.cost_usd)       # everything the run spent
+print(result.usage_by_source)            # {"dev": Usage(...), "verifier": Usage(...)}
+print(result.stopped_by)                 # "max_cost_usd" if the budget ended it
+```
+
+## Context size
+
+`AgentResult.input_tokens` adds up the input of every model call, so a ten-turn run counts its history ten times. To know how full the window is, read `context_tokens`: the input of the **last** request.
+
+| Where | Name |
+|---|---|
+| `AgentResult` | `context_tokens` |
+| `USAGE` event | `context_tokens`, one per model call |
+| `AGENT_DONE` event | `context_tokens` |
+| `RunTelemetry` | `LLMCall.context_tokens` |
+| Chat message metadata | `context_tokens` |
+
+## The usage ledger
+
+Every model call is counted under a *source*. The ledger of a run also receives what the runs inside it spend, so the parts add up to the total.
+
+| Source | What it counts |
+|---|---|
+| the agent's name | its own turns |
+| a sub-agent's name | its turns, also added to the run that started it |
+| `router` | the orchestrator's routing call |
+| `apex` | the synthesis of parallel results |
+| `verifier` | scoring and complexity checks |
+| `guardrail` | LLM guardrails |
+| `planner` | the upfront plan |
+| `spawner` | tool allocation for a spawned agent |
+| `context` | compaction summaries |
+
+`AgentResult`, `WorkflowResult` and `OrchestratorResult` carry `usage_by_source` (a `dict[str, Usage]`) and `total_usage`.
+
+`Usage` has `input_tokens`, `output_tokens`, `total_tokens`, `cost_usd` and `calls`. `cost_usd` is `None` once any call has no known price.
+
+<Note>
+`AgentResult.cost_usd` and `input_tokens` are unchanged: they count the agent's own turns. Use `total_usage` for the whole run, including sub-agents and helper calls.
+</Note>
+
+### Your own calls
+
+Count a model call you make yourself, inside a run or a tool:
+
+```python
+from deepcrew.usage import record_usage
+
+record_usage("my_tool", input_tokens=120, output_tokens=40, cost=0.001)
+```
+
+Outside a run it does nothing. `UsageLedger` and `usage_scope()` give you a ledger of your own.
+
+## `RunLimits`
+
+| Attribute | Default | What it does |
+|---|---|---|
+| `max_cost_usd` | `None` | Stop at this cost. A call with no known price counts as zero. |
+| `max_tokens` | `None` | Stop at this many input plus output tokens, over all calls. |
+| `max_seconds` | `None` | Stop after this long. |
+| `max_turns` | `None` | Stop after this many model calls by the agent. Unlike `Agent.max_turns`, it follows `on_limit` instead of raising `MaxTurnsError`. |
+| `on_limit` | `"answer"` | `"answer"` or `"raise"`. |
+
+Each attribute must be above 0.
+
+Limits count everything under the run: a sub-agent's spend counts against its parent's `max_cost_usd`.
+
+### What happens at a limit
+
+<Tabs>
+  <Tab title="answer (default)">
+    A `LIMIT_REACHED` event is sent. The model is told it is out of budget and writes its final answer from what it has. Tools stay listed but cannot be called. `result.stopped_by` names the limit, and `AGENT_DONE` carries `stopped_by`.
+  </Tab>
+  <Tab title="raise">
+    A `LIMIT_REACHED` event is sent, then `LimitReachedError` is raised with `limit`, `value` and `maximum`.
+  </Tab>
+</Tabs>
+
+### Event
+
+| Event | Data |
+|---|---|
+| `LIMIT_REACHED` | `limit`, `value`, `maximum`, `action` (`answer` or `raise`) |
+
+It is in the `standard` preset, and not in `chat`: show your own message from `stopped_by`.
+
+## Good to know
+
+- A limit is checked **before** each model call. The call that crosses it, and the final answer, can spend a little more.
+- A model LiteLLM has no price for has no cost: use `max_tokens` or [`register_model`](/concepts/models) to give it one.
+- With `loop_config`, each iteration is a run and gets the limits afresh. The loop's own result still totals everything in `usage_by_source`.
+- A resumed [checkpoint](/operations/checkpoints) keeps its spend, but `max_seconds` starts again.
