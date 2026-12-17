@@ -217,16 +217,18 @@ class WorkflowBuilder:
             checkpoints = await _Checkpoints.open(checkpointer, run_id, initial_input)
             levels = _topological_levels(self._nodes, self._deps)
             outputs: dict[str, AgentResult] = {}
-            for number, level in enumerate(levels, start=1):
-                if not await self._stream_level(
-                    number, level, initial_input, outputs, queue, checkpoints
-                ):
-                    return
+            with usage_scope() as ledger:
+                for number, level in enumerate(levels, start=1):
+                    if not await self._stream_level(
+                        number, level, initial_input, outputs, queue, checkpoints
+                    ):
+                        return
 
             sink = _find_sink(self._nodes, self._deps)
             final_text = outputs[sink].text if sink and sink in outputs else ""
             log.info("workflow done", event="done", n_nodes=len(outputs))
-            await queue.put(StreamEvent(EventType.DONE, {"final_text": final_text}, "workflow"))
+            data = {"final_text": final_text, "usage": ledger.dump()}
+            await queue.put(StreamEvent(EventType.DONE, data, "workflow"))
         except Exception as exc:  # pylint: disable=broad-exception-caught  # becomes an event
             log.exception("workflow failed", event="error")
             await queue.put(make_error_event("workflow", str(exc)))

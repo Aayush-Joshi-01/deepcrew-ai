@@ -80,7 +80,7 @@ Outside a run it does nothing. `UsageLedger` and `usage_scope()` give you a ledg
 
 | Attribute | Default | What it does |
 |---|---|---|
-| `max_cost_usd` | `None` | Stop at this cost. A call with no known price counts as zero. |
+| `max_cost_usd` | `None` | Stop at this cost. Calls with no known price count as zero, but do not switch the limit off for the calls that have one. |
 | `max_tokens` | `None` | Stop at this many input plus output tokens, over all calls. |
 | `max_seconds` | `None` | Stop after this long. |
 | `max_turns` | `None` | Stop after this many model calls by the agent. Unlike `Agent.max_turns`, it follows `on_limit` instead of raising `MaxTurnsError`. |
@@ -88,13 +88,13 @@ Outside a run it does nothing. `UsageLedger` and `usage_scope()` give you a ledg
 
 Each attribute must be above 0.
 
-Limits count everything under the run: a sub-agent's spend counts against its parent's `max_cost_usd`.
+Limits count everything under the run, and they hold for nested runs: a sub-agent is stopped when its parent's budget is spent, even if the sub-agent has no limits of its own.
 
 ### What happens at a limit
 
 <Tabs>
   <Tab title="answer (default)">
-    A `LIMIT_REACHED` event is sent. The model is told it is out of budget and writes its final answer from what it has. Tools stay listed but cannot be called. `result.stopped_by` names the limit, and `AGENT_DONE` carries `stopped_by`.
+    A `LIMIT_REACHED` event is sent. The model is told it is out of budget and writes its final answer from what it has. Tools stay listed but cannot be called. `result.stopped_by` names the limit, and `AGENT_DONE` carries `stopped_by`. The answer still has to pass the agent's output guardrails: if it fails, `GuardrailError` is raised, because there is no budget left to retry.
   </Tab>
   <Tab title="raise">
     A `LIMIT_REACHED` event is sent, then `LimitReachedError` is raised with `limit`, `value` and `maximum`.
@@ -114,4 +114,7 @@ It is in the `standard` preset, and not in `chat`: show your own message from `s
 - A limit is checked **before** each model call. The call that crosses it, and the final answer, can spend a little more.
 - A model LiteLLM has no price for has no cost: use `max_tokens` or [`register_model`](/concepts/models) to give it one.
 - With `loop_config`, each iteration is a run and gets the limits afresh. The loop's own result still totals everything in `usage_by_source`.
-- A resumed [checkpoint](/operations/checkpoints) keeps its spend, but `max_seconds` starts again.
+- A resumed [checkpoint](/operations/checkpoints) keeps its spend and `stopped_by`, and a resumed workflow node adds its saved spend to the workflow's total. `max_seconds` starts again.
+- In a chat, compaction before the run counts in the turn's ledger (source `context`) and toward the agent's limits.
+- A streamed workflow or orchestrator run puts its ledger in the `DONE` event as `usage`; `Orchestrator.run` and `WorkflowBuilder.run` return it as `usage_by_source`.
+- A limit is also checked after the last allowed turn, so `max_turns` on the agent ends in an answer when a limit was reached.

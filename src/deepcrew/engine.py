@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from deepcrew.agent import Agent
     from deepcrew.background import RunBackground
     from deepcrew.checkpoint import RunRecorder
+    from deepcrew.limits import RunLimits
     from deepcrew.observability import ObservabilityConfig
 
 litellm.drop_params = True
@@ -99,7 +100,7 @@ class _AgentRun:
         self.prompt = Prompt(history=[])
         self.totals = _Totals()
         self.ledger = current_ledger() or UsageLedger()
-        self.started_at = time.monotonic()
+        self.ledger.limits = agent.limits
         self.context_tokens = 0
         self.stopped_by: str | None = None
         # Messages this run produces. Kept apart from history, which compaction rewrites.
@@ -125,6 +126,7 @@ class _AgentRun:
             "totals": asdict(self.totals),
             "usage": self.ledger.dump(),
             "context_tokens": self.context_tokens,
+            "stopped_by": self.stopped_by,
             "pending": self.pending,
             "results": dict(self.results),
             "answer": {"text": self.answer.text, "follow_ups": self.answer.follow_ups},
@@ -144,6 +146,7 @@ class _AgentRun:
         self.totals = _Totals(**state["totals"])
         self.ledger.load(state.get("usage", {}))
         self.context_tokens = state.get("context_tokens", 0)
+        self.stopped_by = state.get("stopped_by")
         self.answer = Reply(**state["answer"])
         if state["pending"]:
             saved = state["results"]
@@ -173,6 +176,8 @@ class _AgentRun:
                 return
             if answered and turn < self.agent.max_turns:
                 await self._await_report()
+        if await self._stop_at_limit():
+            return
         log.error(
             "max_turns exhausted",
             event="error",
@@ -183,21 +188,30 @@ class _AgentRun:
             f"Agent {self.agent_id!r} reached max_turns={self.agent.max_turns} without finishing"
         )
 
+    def _limit_hit(self) -> tuple[RunLimits, str, float, float] | None:
+        """The first reached cap of this run or of a run above it."""
+        now = time.monotonic()
+        for ledger in self.ledger.chain():
+            limits = ledger.limits
+            if limits is None:
+                continue
+            total = ledger.total
+            hit = limits.exceeded(
+                cost=total.known_cost_usd,
+                tokens=total.total_tokens,
+                seconds=now - ledger.started_at,
+                turns=self.turn if ledger is self.ledger else 0,
+            )
+            if hit:
+                return limits, *hit
+        return None
+
     async def _stop_at_limit(self) -> bool:
         """Act on a reached ``RunLimits`` cap. True if the run is over."""
-        limits = self.agent.limits
-        if limits is None:
+        found = self._limit_hit()
+        if found is None:
             return False
-        total = self.ledger.total
-        hit = limits.exceeded(
-            cost=total.cost_usd,
-            tokens=total.total_tokens,
-            seconds=time.monotonic() - self.started_at,
-            turns=self.turn,
-        )
-        if hit is None:
-            return False
-        name, value, maximum = hit
+        limits, name, value, maximum = found
         action = limits.on_limit
         log.warning(
             "run limit reached",
@@ -225,7 +239,18 @@ class _AgentRun:
             }
         )
         self.answer = await self._call_model(final=True)
+        await self._check_final_answer()
         return True
+
+    async def _check_final_answer(self) -> None:
+        """An answer written at a limit still has to pass the output guardrails."""
+        rails = self.agent.guardrails
+        if not rails or not rails.output:
+            return
+        failure = await first_failure(rails.output, self.answer.text, self.agent.model)
+        if failure:
+            await self._rejected("output", failure, will_retry=False)
+            raise GuardrailError(*failure, "output")
 
     def _owes_report(self) -> bool:
         """Whether the run must go on because a background task is still to be reported."""

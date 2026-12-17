@@ -19,7 +19,7 @@ from deepcrew.runner import run_agent
 from deepcrew.spawner import ToolAllocator, make_spawn_tool
 from deepcrew.stream import StreamPolicy, filter_stream, make_error_event, queue_to_stream
 from deepcrew.types import AgentResult, EventType, OrchestratorResult, StreamEvent, ToolDef
-from deepcrew.usage import usage_scope
+from deepcrew.usage import Usage, usage_scope
 from deepcrew.verifier import Verifier
 
 litellm.drop_params = True
@@ -88,6 +88,7 @@ def _collect_result(events: list[StreamEvent]) -> OrchestratorResult:
     text_parts: dict[str, list[str]] = {}
     agent_results: list[AgentResult] = []
     final_text = ""
+    spent: dict[str, Usage] = {}
     for ev in events:
         if ev.event == EventType.AGENT_START:
             models[ev.agent_id] = ev.data.get("model", "")
@@ -110,12 +111,14 @@ def _collect_result(events: list[StreamEvent]) -> OrchestratorResult:
             )
         elif ev.event == EventType.DONE:
             final_text = ev.data.get("final_text", "")
+            spent = {name: Usage(**values) for name, values in ev.data.get("usage", {}).items()}
 
     return OrchestratorResult(
         final_text=final_text,
         agent_results=agent_results,
         total_input_tokens=sum(r.input_tokens for r in agent_results),
         total_output_tokens=sum(r.output_tokens for r in agent_results),
+        usage_by_source=spent,
     )
 
 
@@ -219,11 +222,8 @@ class Orchestrator:
         how many attachments exist.
         """
         queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
-        with usage_scope() as ledger:
-            task = asyncio.create_task(self._orchestrate(query, queue, attachments=attachments))
-            result = _collect_result([event async for event in queue_to_stream(queue, task)])
-        result.usage_by_source = ledger.snapshot()
-        return result
+        task = asyncio.create_task(self._orchestrate(query, queue, attachments=attachments))
+        return _collect_result([event async for event in queue_to_stream(queue, task)])
 
     def stream(
         self,
@@ -255,17 +255,18 @@ class Orchestrator:
     ) -> None:
         started = time.perf_counter()
         try:
-            routing = await self._route(query, attachments=attachments)
-            _log_routing(routing)
-            spawn_tools = self._spawn_tools(queue)
-            if routing["route"] == "single":
-                result = await self._run_single(routing, query, queue, attachments, spawn_tools)
-                agent_results, final_text = [result], result.text
-            else:
-                agent_results = await self._run_parallel(
-                    routing, query, queue, attachments, spawn_tools
-                )
-                final_text = (await self._apex.synthesize(query, agent_results, queue)).text
+            with usage_scope() as ledger:
+                routing = await self._route(query, attachments=attachments)
+                _log_routing(routing)
+                spawn_tools = self._spawn_tools(queue)
+                if routing["route"] == "single":
+                    result = await self._run_single(routing, query, queue, attachments, spawn_tools)
+                    agent_results, final_text = [result], result.text
+                else:
+                    agent_results = await self._run_parallel(
+                        routing, query, queue, attachments, spawn_tools
+                    )
+                    final_text = (await self._apex.synthesize(query, agent_results, queue)).text
 
             log.info(
                 "orchestrator done",
@@ -273,7 +274,8 @@ class Orchestrator:
                 n_agents=len(agent_results),
                 duration_ms=elapsed_ms(started),
             )
-            await queue.put(StreamEvent(EventType.DONE, {"final_text": final_text}, "orchestrator"))
+            data = {"final_text": final_text, "usage": ledger.dump()}
+            await queue.put(StreamEvent(EventType.DONE, data, "orchestrator"))
         except Exception as exc:  # pylint: disable=broad-exception-caught  # becomes an event
             log.exception("orchestrator run failed", event="error")
             await queue.put(make_error_event("orchestrator", str(exc)))

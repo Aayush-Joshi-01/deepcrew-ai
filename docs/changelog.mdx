@@ -17,7 +17,9 @@ New features are opt-in.
 - `Agent(limits=RunLimits(...))`: caps on cost, tokens, time and turns for a run. At a limit the
   model writes a final answer from what it has (`stopped_by` says which limit), or
   `LimitReachedError` is raised with `on_limit="raise"`.
-- `LIMIT_REACHED` event.
+- `LIMIT_REACHED` event. Limits hold for nested runs, the answer given at a limit still meets the
+  output guardrails, and a resumed run keeps its spend and `stopped_by`.
+- Streamed workflow and orchestrator runs report their usage in the `DONE` event.
 
 ---
 

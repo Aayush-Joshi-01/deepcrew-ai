@@ -397,7 +397,7 @@ def exceeded(self, *, cost: float | None, tokens: int, seconds: float, turns: in
 ## Usage
 
 ```python
-class Usage(input_tokens: int = 0, output_tokens: int = 0, cost_usd: float | None = 0.0, calls: int = 0) -> None
+class Usage(input_tokens: int = 0, output_tokens: int = 0, cost_usd: float | None = 0.0, calls: int = 0, known_cost_usd: float = 0.0) -> None
 ```
 
 ```text
@@ -406,6 +406,7 @@ Tokens, cost and calls of one source. ``cost_usd`` is None if any call has no pr
 
 ```python
 def add(self, input_tokens: int, output_tokens: int, cost: float | None, calls: int = 1) -> None
+def merge(self, other: Usage) -> None
 ```
 
 ## UsageLedger
@@ -419,6 +420,7 @@ Spend by source. A ledger with a parent also reports everything to it.
 ```
 
 ```python
+def chain(self) -> Iterator[UsageLedger]
 def record(self, source: str, input_tokens: int, output_tokens: int, cost: float | None) -> None
 def snapshot(self) -> dict[str, Usage]
 def dump(self) -> dict[str, Any]

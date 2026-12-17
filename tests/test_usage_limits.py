@@ -173,7 +173,7 @@ async def test_ledger_survives_a_dump_and_load():
     ledger.record("a", 10, 2, 0.1)
     other = UsageLedger()
     other.load(json.loads(json.dumps(ledger.dump())))
-    assert other.by_source["a"] == Usage(10, 2, 0.1, 1)
+    assert other.by_source["a"] == Usage(10, 2, 0.1, 1, 0.1)
 
 
 # --- limits -----------------------------------------------------------------
@@ -296,3 +296,102 @@ async def test_a_resumed_run_keeps_what_it_already_spent():
 
     assert again.usage_by_source["a"].input_tokens == first.usage_by_source["a"].input_tokens == 300
     assert again.context_tokens == first.context_tokens == 200
+
+
+async def test_an_unpriced_call_does_not_switch_the_cost_limit_off():
+    register_model("test/unpriced")  # no prices
+    register_model(MODEL, input_cost_per_token=0.001, output_cost_per_token=0.002)
+    model = _Model(_call((100, 10)), _call((1000, 100)), _says("wrapped up"))
+    agent = _agent(limits=RunLimits(max_cost_usd=0.5))
+    with usage_scope() as ledger:
+        ledger.record("other", 5, 5, None)  # something unpriced already spent
+        result = await _run(agent, model)
+    assert result.stopped_by == "max_cost_usd"
+    assert result.total_usage.cost_usd is not None
+    assert ledger.total.cost_usd is None and ledger.total.known_cost_usd > 0.5
+
+
+async def test_a_child_without_limits_is_held_to_its_parents_budget():
+    @tool
+    async def delegate() -> str:
+        """Ask the child, which has no limits of its own."""
+        child = Agent(name="child", model=MODEL, tools=[work])
+        return (await run_agent(child, [{"role": "user", "content": "x"}])).text
+
+    parent = Agent(name="p", model=MODEL, tools=[delegate], limits=RunLimits(max_cost_usd=1.0))
+    model = _Model(
+        _call((10, 1), "delegate"),
+        _call((2000, 0)),  # the child's first turn spends the whole budget
+        _says("child gave up"),
+        _says("parent answer"),
+    )
+    result = await _run(parent, model)
+
+    assert model.requests[2]["tool_choice"] == "none"  # the child was stopped
+    assert result.stopped_by == "max_cost_usd"
+
+
+async def test_the_answer_written_at_a_limit_still_meets_the_guardrails():
+    from deepcrew import GuardrailError
+
+    rails = Guardrails(output=[FunctionGuardrail(lambda text: "no")])
+    model = _Model(_call((1000, 100)), _says("partial"))
+    with pytest.raises(GuardrailError):
+        await _run(_agent(limits=RunLimits(max_tokens=10), guardrails=rails), model)
+
+
+async def test_a_limit_at_the_last_turn_answers_instead_of_raising_max_turns():
+    model = _Model(_call((1000, 100)), _says("wrapped up"))
+    result = await _run(_agent(max_turns=1, limits=RunLimits(max_tokens=10)), model)
+    assert result.text == "wrapped up" and result.stopped_by == "max_tokens"
+
+
+async def test_a_resumed_run_still_says_why_it_stopped():
+    from deepcrew import InMemoryCheckpointer, resume_agent
+
+    checkpoints = InMemoryCheckpointer()
+    agent = _agent(limits=RunLimits(max_tokens=10))
+    with patch("litellm.acompletion", _Model(_call((1000, 100)), _says("partial"))):
+        await run_agent(
+            agent, [{"role": "user", "content": "go"}], checkpointer=checkpoints, run_id="s"
+        )
+        again = await resume_agent(agent, "s", checkpointer=checkpoints)
+    assert again.stopped_by == "max_tokens"
+
+
+async def test_restored_usage_reaches_the_ledgers_above():
+    saved = UsageLedger()
+    saved.record("node", 10, 2, 0.5)
+    with usage_scope() as parent:
+        with usage_scope() as child:
+            child.load(saved.dump())
+        record_usage("later", 1, 1, 0.1)
+    assert parent.by_source["node"].input_tokens == 10
+    assert parent.total.known_cost_usd == pytest.approx(0.6)
+    assert child.total.input_tokens == 10
+
+
+async def test_a_streamed_workflow_reports_its_usage_in_the_done_event():
+    model = _Model(_says("one", (10, 1)), _says("two", (20, 2)))
+    flow = WorkflowBuilder().add_agent("x", Agent(name="x", model=MODEL))
+    flow.add_agent("y", Agent(name="y", model=MODEL))
+    with patch("litellm.acompletion", model):
+        events = [event async for event in flow.stream("go")]
+    done = next(e for e in events if e.event is EventType.DONE)
+    assert set(done.data["usage"]) == {"x", "y"}
+    assert (
+        done.data["usage"]["y"]["input_tokens"] == 20
+        or done.data["usage"]["x"]["input_tokens"] == 20
+    )
+
+
+async def test_orchestrator_results_carry_the_usage_from_the_done_event():
+    from deepcrew.orchestrator import _collect_result
+    from deepcrew.types import StreamEvent
+
+    ledger = UsageLedger()
+    ledger.record("router", 30, 3, 0.2)
+    done = StreamEvent(EventType.DONE, {"final_text": "x", "usage": ledger.dump()}, "orchestrator")
+    result = _collect_result([done])
+    assert result.total_usage.input_tokens == 30
+    assert result.usage_by_source["router"].known_cost_usd == pytest.approx(0.2)

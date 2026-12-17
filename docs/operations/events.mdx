@@ -35,7 +35,7 @@ async for event in chat.stream(conversation.id, "Hello"):
 | `AGENT_START` | `model` |
 | `AGENT_DONE` | `input_tokens`, `output_tokens`, `context_tokens`; `stopped_by` if a limit ended the run |
 | `STEP_START`, `STEP_DONE` | `node` (workflows) |
-| `DONE` | `final_text`; from chat also `conversation_id`, `message_id`, `title`, `follow_ups` |
+| `DONE` | `final_text`; from workflows and the orchestrator also `usage` (spend by source); from chat also `conversation_id`, `message_id`, `title`, `follow_ups` |
 | `ERROR` | `message` |
 | `CANCELLED` | none |
 

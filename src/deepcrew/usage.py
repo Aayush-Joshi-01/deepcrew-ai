@@ -14,10 +14,14 @@ add up to the total::
 from __future__ import annotations
 
 import contextvars
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from deepcrew.limits import RunLimits
 
 
 @dataclass
@@ -28,6 +32,9 @@ class Usage:
     output_tokens: int = 0
     cost_usd: float | None = 0.0
     calls: int = 0
+    # Cost of the calls that have a price. Limits use this, so one unpriced call
+    # does not switch them off.
+    known_cost_usd: float = 0.0
 
     @property
     def total_tokens(self) -> int:
@@ -41,8 +48,15 @@ class Usage:
         self.input_tokens += input_tokens
         self.output_tokens += output_tokens
         self.calls += calls
+        self.known_cost_usd += cost or 0.0
         known = self.cost_usd is not None and cost is not None
         self.cost_usd = (self.cost_usd or 0.0) + (cost or 0.0) if known else None
+
+    def merge(self, other: Usage) -> None:
+        """Add another source's usage."""
+        self.add(other.input_tokens, other.output_tokens, other.cost_usd, other.calls)
+        # ``add`` counted the known cost of a priced source twice, or missed it for an unpriced one.
+        self.known_cost_usd += other.known_cost_usd - (other.cost_usd or 0.0)
 
 
 class UsageLedger:
@@ -51,15 +65,23 @@ class UsageLedger:
     def __init__(self, parent: UsageLedger | None = None) -> None:
         self.parent = parent
         self.by_source: dict[str, Usage] = {}
+        # Set by the run that owns the ledger, so a nested run can be held to it too.
+        self.limits: RunLimits | None = None
+        self.started_at = time.monotonic()
+
+    def chain(self) -> Iterator[UsageLedger]:
+        """This ledger, then each one above it."""
+        ledger: UsageLedger | None = self
+        while ledger is not None:
+            yield ledger
+            ledger = ledger.parent
 
     def record(
         self, source: str, input_tokens: int, output_tokens: int, cost: float | None
     ) -> None:
         """Count one model call under ``source``, here and in every ledger above."""
-        ledger: UsageLedger | None = self
-        while ledger is not None:
+        for ledger in self.chain():
             ledger.by_source.setdefault(source, Usage()).add(input_tokens, output_tokens, cost)
-            ledger = ledger.parent
 
     @property
     def total(self) -> Usage:
@@ -75,15 +97,18 @@ class UsageLedger:
         return {name: asdict(usage) for name, usage in self.by_source.items()}
 
     def load(self, state: dict[str, Any]) -> None:
-        """Start from a spend saved by :meth:`dump`."""
+        """Start from a spend saved by :meth:`dump`; the ledgers above count it too."""
         self.by_source = {name: Usage(**values) for name, values in state.items()}
+        for ancestor in list(self.chain())[1:]:
+            for name, usage in self.by_source.items():
+                ancestor.by_source.setdefault(name, Usage()).merge(usage)
 
 
 def total_usage(by_source: dict[str, Usage]) -> Usage:
     """The sum of per-source usage."""
     total = Usage()
     for usage in by_source.values():
-        total.add(usage.input_tokens, usage.output_tokens, usage.cost_usd, usage.calls)
+        total.merge(usage)
     return total
 
 
