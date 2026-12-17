@@ -33,9 +33,9 @@ async for event in chat.stream(conversation.id, "Hello"):
 | Event | Data |
 |---|---|
 | `AGENT_START` | `model` |
-| `AGENT_DONE` | `input_tokens`, `output_tokens` |
+| `AGENT_DONE` | `input_tokens`, `output_tokens`, `context_tokens`; `stopped_by` if a limit ended the run |
 | `STEP_START`, `STEP_DONE` | `node` (workflows) |
-| `DONE` | `final_text`; from chat also `conversation_id`, `message_id`, `title`, `follow_ups` |
+| `DONE` | `final_text`; from workflows and the orchestrator also `usage` (spend by source); from chat also `conversation_id`, `message_id`, `title`, `follow_ups` |
 | `ERROR` | `message` |
 | `CANCELLED` | none |
 
@@ -49,6 +49,14 @@ async for event in chat.stream(conversation.id, "Hello"):
 | `TOOL_RESULT` | `tool_call_id`, `tool`, `result`, `is_error`, `duration_ms` |
 | `TOOL_DENIED` | `tool_call_id`, `tool`, `reason` for a repeated call |
 
+## Limits
+
+| Event | Data |
+|---|---|
+| `LIMIT_REACHED` | `limit`, `value`, `maximum`, `action` |
+
+See [usage and limits](/operations/usage-limits).
+
 ## Background tasks
 
 | Event | Data |
@@ -59,7 +67,7 @@ async for event in chat.stream(conversation.id, "Hello"):
 
 ## Usage
 
-`USAGE`, one per model call: `model`, `input_tokens`, `output_tokens`, `cost_usd`, `latency_ms`, `ttft_ms` (time to first token), `context_window`, `context_used_pct`.
+`USAGE`, one per model call: `model`, `input_tokens`, `output_tokens`, `cost_usd`, `latency_ms`, `ttft_ms` (time to first token), `context_window`, `context_used_pct`, and `context_tokens` (this request's input: what the window holds now).
 
 ## Features
 
@@ -113,6 +121,7 @@ for call in telemetry.tool_calls:
 | `wrap(stream)` | Observe while passing events through. |
 | `llm_calls`, `tool_calls` | Each call with agent, model or tool, timings and cost. |
 | `input_tokens`, `output_tokens`, `cost_usd` | Totals; cost is `None` if any price is unknown. |
+| `context_tokens` per call | `LLMCall.context_tokens`. |
 | `summary()`, `to_dict()` | JSON-friendly. |
 
 Reuse one instance across turns for conversation totals. Wrap **before** filtering with a `StreamPolicy`, or usage events are gone.

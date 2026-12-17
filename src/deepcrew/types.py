@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from deepcrew.usage import Usage, total_usage
+
 
 class EventType(StrEnum):
     """Every kind of event a run can emit."""
@@ -61,6 +63,8 @@ class EventType(StrEnum):
     BACKGROUND_TASK_STARTED = "background_task_started"
     BACKGROUND_TASK_DONE = "background_task_done"
     BACKGROUND_NOTIFICATION = "background_notification"
+    # v0.9.0
+    LIMIT_REACHED = "limit_reached"
 
 
 @dataclass
@@ -126,11 +130,23 @@ class AgentResult:
     cost_usd: float | None = None
     # Suggested next questions, when Agent.follow_up_questions is set.
     follow_ups: list[str] = field(default_factory=list)
+    # Size of the last request sent to the model: what the context window holds
+    # now. ``input_tokens`` is the sum over every call of the run.
+    context_tokens: int = 0
+    # The ``RunLimits`` cap that ended the run early, if one did.
+    stopped_by: str | None = None
+    # Everything the run spent, by source: its own turns, sub-agents, judges.
+    usage_by_source: dict[str, Usage] = field(default_factory=dict)
 
     @property
     def total_tokens(self) -> int:
         """Input plus output tokens."""
         return self.input_tokens + self.output_tokens
+
+    @property
+    def total_usage(self) -> Usage:
+        """What the whole run spent; ``cost_usd`` above counts only the agent's own turns."""
+        return total_usage(self.usage_by_source)
 
 
 @dataclass
@@ -141,11 +157,17 @@ class WorkflowResult:
     final_output: AgentResult | None
     total_input_tokens: int = 0
     total_output_tokens: int = 0
+    usage_by_source: dict[str, Usage] = field(default_factory=dict)
 
     @property
     def total_tokens(self) -> int:
         """Input plus output tokens."""
         return self.total_input_tokens + self.total_output_tokens
+
+    @property
+    def total_usage(self) -> Usage:
+        """What the whole run spent."""
+        return total_usage(self.usage_by_source)
 
 
 @dataclass
@@ -157,8 +179,14 @@ class OrchestratorResult:
     router_result: AgentResult | None = None
     total_input_tokens: int = 0
     total_output_tokens: int = 0
+    usage_by_source: dict[str, Usage] = field(default_factory=dict)
 
     @property
     def total_tokens(self) -> int:
         """Input plus output tokens."""
         return self.total_input_tokens + self.total_output_tokens
+
+    @property
+    def total_usage(self) -> Usage:
+        """What the whole run spent, including the router and synthesis."""
+        return total_usage(self.usage_by_source)

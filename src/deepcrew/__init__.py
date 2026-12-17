@@ -100,6 +100,7 @@ from deepcrew.exceptions import (
     DeepCrewMemoryError,
     GuardrailError,
     KnowledgeError,
+    LimitReachedError,
     LoopConvergedError,
     MaxTurnsError,
     MCPError,
@@ -124,6 +125,7 @@ from deepcrew.knowledge import (
     SQLiteVectorStore,
     VectorStore,
 )
+from deepcrew.limits import RunLimits
 from deepcrew.logging_config import LoggingConfig, configure_logging, get_logger
 from deepcrew.loop import LoopConfig, LoopState, run_agent_loop, search_loop
 from deepcrew.memory import FileMemoryProvider, InMemoryProvider, MemoryProvider
@@ -173,12 +175,13 @@ from deepcrew.types import (
     ToolDef,
     WorkflowResult,
 )
+from deepcrew.usage import Usage, UsageLedger
 from deepcrew.verifier import Verifier, VerifierConfig, VerifierFeedback
 from deepcrew.workflow import WorkflowBuilder
 
 logging.getLogger("deepcrew").addHandler(logging.NullHandler())
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
 
 if TYPE_CHECKING:
     from deepcrew.chat.mongo_store import MongoChatStore
@@ -252,6 +255,7 @@ __all__ = [
     "Knowledge",
     "KnowledgeError",
     "LLMGuardrail",
+    "LimitReachedError",
     "LocalSandbox",
     # Logging
     "LoggingConfig",
@@ -281,6 +285,7 @@ __all__ = [
     # Retry / Fallback
     "RetryPolicy",
     "RouterError",
+    "RunLimits",
     # Telemetry
     "RunTelemetry",
     "SQLiteChatStore",
@@ -307,6 +312,8 @@ __all__ = [
     "ToolContext",
     "ToolDef",
     "ToolError",
+    "Usage",
+    "UsageLedger",
     "VectorStore",
     # Verifier
     "Verifier",

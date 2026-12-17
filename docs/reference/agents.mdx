@@ -6,7 +6,7 @@ description: "Signatures and docstrings for agents and runs."
 ## Agent
 
 ```python
-class Agent(name: str, model: str, system_prompt: str = '', mcps: list[MCPClient] = <factory>, tools: list[Callable[..., Any]] = <factory>, max_turns: int = 10, max_identical_tool_calls: int | None = None, temperature: float | None = None, max_tokens: int | None = None, extra_params: dict[str, Any] = <factory>, retry_policy: RetryPolicy | None = None, fallback_chain: FallbackChain | None = None, memory: MemoryProvider | None = None, loop_config: LoopConfig | None = None, skills: list[Skill] = <factory>, procedural_memory: ProceduralMemory | None = None, procedural_task_tag: str | None = None, episodic_memory: EpisodicMemory | None = None, response_model: type[BaseModel] | None = None, hooks: AgentHooks | None = None, context: ContextManager | None = None, follow_up_questions: int = 0, artifacts: ArtifactStore | None = None, code_execution: CodeExecutionConfig | None = None, guardrails: Guardrails | None = None, planning: PlanningConfig | None = None, knowledge: Knowledge | None = None, background: BackgroundConfig | None = None) -> None
+class Agent(name: str, model: str, system_prompt: str = '', mcps: list[MCPClient] = <factory>, tools: list[Callable[..., Any]] = <factory>, max_turns: int = 10, max_identical_tool_calls: int | None = None, temperature: float | None = None, max_tokens: int | None = None, extra_params: dict[str, Any] = <factory>, retry_policy: RetryPolicy | None = None, fallback_chain: FallbackChain | None = None, memory: MemoryProvider | None = None, loop_config: LoopConfig | None = None, skills: list[Skill] = <factory>, procedural_memory: ProceduralMemory | None = None, procedural_task_tag: str | None = None, episodic_memory: EpisodicMemory | None = None, response_model: type[BaseModel] | None = None, hooks: AgentHooks | None = None, context: ContextManager | None = None, follow_up_questions: int = 0, artifacts: ArtifactStore | None = None, code_execution: CodeExecutionConfig | None = None, guardrails: Guardrails | None = None, planning: PlanningConfig | None = None, knowledge: Knowledge | None = None, background: BackgroundConfig | None = None, limits: RunLimits | None = None) -> None
 ```
 
 ```text
@@ -96,6 +96,9 @@ knowledge:
 background:
     Optional ``BackgroundConfig``. The model can run tool calls in the
     background, follow them and is told when they finish.
+limits:
+    Optional ``RunLimits``: caps on cost, tokens, time and turns for one run,
+    counting everything it spends, sub-agents and judges included.
 ```
 
 ```python
@@ -243,7 +246,7 @@ Ordered list of model strings to try when all retries for the current model fail
 ## AgentResult
 
 ```python
-class AgentResult(agent_id: str, text: str, tool_calls: list[dict[str, Any]] = <factory>, input_tokens: int = 0, output_tokens: int = 0, model: str = '', confidence: float | None = None, loop_iterations: int = 0, episodes_recalled: int = 0, parsed: Any | None = None, messages: list[dict[str, Any]] = <factory>, cost_usd: float | None = None, follow_ups: list[str] = <factory>) -> None
+class AgentResult(agent_id: str, text: str, tool_calls: list[dict[str, Any]] = <factory>, input_tokens: int = 0, output_tokens: int = 0, model: str = '', confidence: float | None = None, loop_iterations: int = 0, episodes_recalled: int = 0, parsed: Any | None = None, messages: list[dict[str, Any]] = <factory>, cost_usd: float | None = None, follow_ups: list[str] = <factory>, context_tokens: int = 0, stopped_by: str | None = None, usage_by_source: dict[str, Usage] = <factory>) -> None
 ```
 
 ```text
@@ -353,6 +356,75 @@ is_task_notification(message: dict[str, Any]) -> bool
 
 ```text
 Whether a history message is an automatic report about background tasks.
+```
+
+## RunLimits
+
+```python
+class RunLimits(max_cost_usd: float | None = None, max_tokens: int | None = None, max_seconds: float | None = None, max_turns: int | None = None, on_limit: Literal['answer', 'raise'] = 'answer') -> None
+```
+
+```text
+Caps on one run, counting everything it spends, sub-agents and judges included.
+
+Attributes
+----------
+max_cost_usd:
+    Stop once the run has cost this much. Calls with no known price count as
+    zero, so this does not hold for a model LiteLLM has no pricing for.
+max_tokens:
+    Stop once input plus output tokens, over all calls, reach this.
+max_seconds:
+    Stop once the run has lasted this long.
+max_turns:
+    Stop after this many model calls by the agent itself. Unlike
+    ``Agent.max_turns``, which raises ``MaxTurnsError``, this one follows
+    ``on_limit``.
+on_limit:
+    ``"answer"`` (default): the model is told it is out of budget and writes a
+    final answer from what it has, without tools; the result's ``stopped_by``
+    names the limit. ``"raise"``: raise :class:`LimitReachedError`.
+
+A limit is checked before each model call, so the call that crosses it, and
+the final answer, may spend a little more. With ``Agent.loop_config`` each
+iteration is a run of its own and gets the limits afresh.
+```
+
+```python
+def exceeded(self, *, cost: float | None, tokens: int, seconds: float, turns: int) -> tuple[LimitName, float, float] | None
+```
+
+## Usage
+
+```python
+class Usage(input_tokens: int = 0, output_tokens: int = 0, cost_usd: float | None = 0.0, calls: int = 0, known_cost_usd: float = 0.0) -> None
+```
+
+```text
+Tokens, cost and calls of one source. ``cost_usd`` is None if any call has no price.
+```
+
+```python
+def add(self, input_tokens: int, output_tokens: int, cost: float | None, calls: int = 1) -> None
+def merge(self, other: Usage) -> None
+```
+
+## UsageLedger
+
+```python
+class UsageLedger(parent: UsageLedger | None = None) -> None
+```
+
+```text
+Spend by source. A ledger with a parent also reports everything to it.
+```
+
+```python
+def chain(self) -> Iterator[UsageLedger]
+def record(self, source: str, input_tokens: int, output_tokens: int, cost: float | None) -> None
+def snapshot(self) -> dict[str, Usage]
+def dump(self) -> dict[str, Any]
+def load(self, state: dict[str, Any]) -> None
 ```
 
 ## Skill

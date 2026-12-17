@@ -42,6 +42,7 @@ determines the provider, e.g. `"openai/gpt-4o"`, `"anthropic/claude-opus-4-8"`,
 | A technical/debug UI that should show everything | `StreamPolicy.verbose()` |
 | Approve or block individual tool calls before they run | `AgentHooks(approve_tool=...)` |
 | A stored multi-turn chat | `ChatSession` |
+| Cap what a run may spend; see where it went | `Agent(limits=RunLimits(...))`, `result.usage_by_source` |
 | Slow tools that must not block the agent | `Agent(background=BackgroundConfig())` |
 | An agent that writes and runs code | `Agent(code_execution=CodeExecutionConfig())` |
 | Answers from your own documents | `Agent(knowledge=Knowledge(...))` |
@@ -314,6 +315,20 @@ async with SandboxManager(DockerSandbox) as manager:  # one sandbox per conversa
 - `LocalSandbox(allow_unsafe=True)` has no isolation; only for trusted code.
 - Gate runs with `AgentHooks.approve_tool`; render `SANDBOX_OUTPUT` for live output.
 - With a per-run sandbox, files are gone after the run, including when a checkpoint is resumed.
+
+## Usage and limits
+
+```python
+agent = Agent(name="dev", model=MODEL, limits=RunLimits(max_cost_usd=0.5, max_seconds=120))
+result.context_tokens      # last request's input; input_tokens is the sum of all calls
+result.total_usage         # whole run, sub-agents and helper calls included
+result.usage_by_source     # {"dev": Usage, "verifier": Usage, ...}
+result.stopped_by          # the limit that ended it, or None
+```
+
+- At a limit the model answers from what it has (`on_limit="answer"`) or `LimitReachedError` is
+  raised (`"raise"`). Checked before each model call, so the last call can overshoot a little.
+- `AgentResult.cost_usd` is the agent's own turns only; `total_usage` is everything.
 
 ## Background tasks
 

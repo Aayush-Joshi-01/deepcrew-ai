@@ -70,7 +70,7 @@ def stream(self, query: str, context: dict[str, Any] | None = None, *, attachmen
 ## OrchestratorResult
 
 ```python
-class OrchestratorResult(final_text: str, agent_results: list[AgentResult] = <factory>, router_result: AgentResult | None = None, total_input_tokens: int = 0, total_output_tokens: int = 0) -> None
+class OrchestratorResult(final_text: str, agent_results: list[AgentResult] = <factory>, router_result: AgentResult | None = None, total_input_tokens: int = 0, total_output_tokens: int = 0, usage_by_source: dict[str, Usage] = <factory>) -> None
 ```
 
 ```text
@@ -124,7 +124,7 @@ def stream(self, initial_input: str, context: dict[str, Any] | None = None, *, p
 ## WorkflowResult
 
 ```python
-class WorkflowResult(outputs: dict[str, AgentResult], final_output: AgentResult | None, total_input_tokens: int = 0, total_output_tokens: int = 0) -> None
+class WorkflowResult(outputs: dict[str, AgentResult], final_output: AgentResult | None, total_input_tokens: int = 0, total_output_tokens: int = 0, usage_by_source: dict[str, Usage] = <factory>) -> None
 ```
 
 ```text

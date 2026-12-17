@@ -19,6 +19,7 @@ except DeepCrewError as error:
 | Exception | Raised when |
 |---|---|
 | `MaxTurnsError` | A run used `max_turns` without finishing. |
+| `LimitReachedError` | A run hit a `RunLimits` cap and `on_limit` is `"raise"`; has `limit`, `value`, `maximum`. |
 | `GuardrailError` | A guardrail rejected. Has `stage`, `guardrail`, `feedback`. |
 | `OutputParseError` | The answer did not match `response_model`. Has `raw_text`. |
 | `ChatError` | An invalid chat operation or store setup. |

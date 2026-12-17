@@ -33,6 +33,9 @@ visibility (`StreamPolicy`).
   saves after each reply and tool result, `runner.resume_agent` continues a run.
 - `src/deepcrew/sandbox/` — `Sandbox` (Docker, E2B, local), `SandboxManager` and the code
   tools behind `Agent(code_execution=...)`. A sandbox never silently downgrades its isolation.
+- `src/deepcrew/usage.py` / `limits.py` — `UsageLedger` (a contextvar ledger every model call
+  records into, nested so sub-runs add to their parent) and `RunLimits`, checked in the engine
+  before each model call.
 - `src/deepcrew/background/` — `BackgroundTasks` and `Agent(background=...)`: tool calls that run
   apart from the turn, the `task_*` tools and completion notifications.
 - `src/deepcrew/guardrails.py` / `planning.py` — input/output checks with retry, and the

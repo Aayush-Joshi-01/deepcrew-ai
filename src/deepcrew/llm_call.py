@@ -8,14 +8,19 @@ from typing import Any
 
 import litellm
 
+from deepcrew.usage import record_response
+
 _OBJECT = re.compile(r"\{.*\}", re.DOTALL)
 
 
-async def ask_once(model: str | None, prompt: str, *, system: str = "", **options: Any) -> str:
-    """One completion; returns the reply text, empty if the model said nothing."""
+async def ask_once(
+    model: str | None, prompt: str, *, system: str = "", source: str = "helper", **options: Any
+) -> str:
+    """One completion: the reply text, empty if there is none. Spend counts under ``source``."""
     messages = [{"role": "system", "content": system}] if system else []
     messages.append({"role": "user", "content": prompt})
     response = await litellm.acompletion(model=model, messages=messages, stream=False, **options)
+    record_response(source, model, response)
     return response.choices[0].message.content or ""
 
 

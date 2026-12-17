@@ -54,6 +54,7 @@ _STANDARD_EVENTS: frozenset[EventType] = _CHAT_EVENTS | frozenset(
         EventType.KNOWLEDGE_RETRIEVED,
         EventType.BACKGROUND_TASK_STARTED,
         EventType.BACKGROUND_TASK_DONE,
+        EventType.LIMIT_REACHED,
     }
 )
 

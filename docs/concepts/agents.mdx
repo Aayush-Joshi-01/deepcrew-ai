@@ -67,7 +67,7 @@ Parameters a model does not support are dropped rather than rejected (`litellm.d
 
 | Attribute | Type | Default | What it does |
 |---|---|---|---|
-| `max_turns` | `int` | `10` | Most model calls in one run. Reaching it without a final answer raises `MaxTurnsError`. |
+| `max_turns` | `int` | `10` | Most model calls in one run. Reaching it without a final answer raises `MaxTurnsError`. See `limits` for caps that end a run with an answer. |
 | `max_identical_tool_calls` | `int \| None` | `None` | Loop guard. A tool call with the same name and arguments beyond this count is refused, and the model is told why. |
 
 ## Tools
@@ -90,6 +90,7 @@ Each is off until set.
 | `code_execution` | `CodeExecutionConfig` | A [sandbox](/code-execution/overview) to run code and manage files |
 | `knowledge` | `Knowledge` | A `search_knowledge` tool over [your documents](/concepts/knowledge) |
 | `planning` | `PlanningConfig` | An `update_plan` [to-do list](/concepts/planning) |
+| `limits` | `RunLimits` | [Usage and limits](/operations/usage-limits): caps on cost, tokens, time and turns |
 | `background` | `BackgroundConfig` | [Background tasks](/tools/background-tasks): slow tool calls that do not block the run |
 | `guardrails` | `Guardrails` | [Checks](/concepts/guardrails) on the request and the answer |
 | `response_model` | `type[BaseModel]` | [Validated structured output](/concepts/structured-output) |

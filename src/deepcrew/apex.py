@@ -14,6 +14,7 @@ from deepcrew.engine import run_agent_turns
 from deepcrew.logging_config import elapsed_ms, get_logger
 from deepcrew.models.catalog import estimate_cost
 from deepcrew.types import AgentResult, EventType, StreamEvent, ToolDef
+from deepcrew.usage import record_response
 
 log = get_logger("apex")
 
@@ -162,6 +163,7 @@ class APEXSynthesizer:
         usage = getattr(resp, "usage", None)
         in_tok = getattr(usage, "prompt_tokens", 0) or 0
         out_tok = getattr(usage, "completion_tokens", 0) or 0
+        record_response("apex", self._model, resp)
         return _Draft(
             text=resp.choices[0].message.content or "",
             input_tokens=in_tok,

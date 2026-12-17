@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from deepcrew.guardrails import Guardrails
     from deepcrew.hooks import AgentHooks
     from deepcrew.knowledge import Knowledge
+    from deepcrew.limits import RunLimits
     from deepcrew.loop import LoopConfig
     from deepcrew.mcp.base import MCPClient
     from deepcrew.memory.base import MemoryProvider
@@ -119,6 +120,9 @@ class Agent:
     background:
         Optional ``BackgroundConfig``. The model can run tool calls in the
         background, follow them and is told when they finish.
+    limits:
+        Optional ``RunLimits``: caps on cost, tokens, time and turns for one run,
+        counting everything it spends, sub-agents and judges included.
     """
 
     name: str
@@ -149,6 +153,7 @@ class Agent:
     planning: PlanningConfig | None = field(default=None)
     knowledge: Knowledge | None = field(default=None)
     background: BackgroundConfig | None = field(default=None)
+    limits: RunLimits | None = field(default=None)
 
     async def get_tool_defs(self) -> list[ToolDef]:
         """Discover and merge tools from all attached MCP servers, Python functions, and skills."""

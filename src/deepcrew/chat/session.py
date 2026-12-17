@@ -32,6 +32,7 @@ from deepcrew.logging_config import get_logger
 from deepcrew.runner import run_agent
 from deepcrew.stream import StreamPolicy, make_error_event, queue_to_stream
 from deepcrew.types import AgentResult, EventType, StreamEvent
+from deepcrew.usage import UsageLedger, usage_scope
 
 log = get_logger("chat")
 
@@ -364,6 +365,16 @@ class ChatSession:
 
     async def _answer(self, conversation: Conversation, queue: Queue | None) -> AgentResult:
         agent = self._agent_for(conversation)
+        # One ledger for the whole turn, so the compaction before the run counts too.
+        with usage_scope() as ledger:
+            ledger.limits = agent.limits
+            result = await self._answer_with(agent, conversation, queue, ledger)
+        result.usage_by_source = ledger.snapshot()
+        return result
+
+    async def _answer_with(
+        self, agent: Agent, conversation: Conversation, queue: Queue | None, ledger: UsageLedger
+    ) -> AgentResult:
         history, ids = await self._model_history(conversation)
         if self.context is not None:
             prepared = await self.context.prepare(
@@ -384,7 +395,10 @@ class ChatSession:
             "model": result.model,
             "input_tokens": result.input_tokens,
             "output_tokens": result.output_tokens,
+            "context_tokens": result.context_tokens,
             "cost_usd": result.cost_usd,
+            "total_cost_usd": ledger.total.cost_usd,
+            "stopped_by": result.stopped_by,
             "follow_ups": result.follow_ups,
         }
         for index, produced in enumerate(result.messages, start=1):

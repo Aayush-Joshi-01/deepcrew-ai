@@ -21,6 +21,16 @@ class MaxTurnsError(DeepCrewError):
     """Raised when an agent exceeds its max_turns limit without finishing."""
 
 
+class LimitReachedError(DeepCrewError):
+    """A run hit a ``RunLimits`` cap and ``on_limit`` is ``"raise"``."""
+
+    def __init__(self, limit: str, value: float, maximum: float) -> None:
+        super().__init__(f"Run limit {limit} reached: {value:g} of {maximum:g}.")
+        self.limit = limit
+        self.value = value
+        self.maximum = maximum
+
+
 class RouterError(DeepCrewError):
     """Raised when the orchestrator router fails to parse a routing decision."""
 
