@@ -1,0 +1,14 @@
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" fill="none">
+<defs>
+<linearGradient id="rma" x1="50" y1="27" x2="50" y2="73" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#6fb4ff"/><stop offset="1" stop-color="#dfe6f5"/></linearGradient>
+<radialGradient id="ama" cx="36%" cy="30%" r="75%"><stop offset="0" stop-color="#e3f1ff"/><stop offset=".55" stop-color="#4b9bff"/><stop offset="1" stop-color="#2468e0"/></radialGradient>
+<radialGradient id="nma" cx="36%" cy="30%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#a9b4ca"/></radialGradient>
+<radialGradient id="gma"><stop offset="0" stop-color="#3d8bff" stop-opacity=".5"/><stop offset="1" stop-color="#3d8bff" stop-opacity="0"/></radialGradient></defs>
+<circle cx="50" cy="27" r="30" fill="url(#gma)"/>
+<path d="M30 79H70" stroke="#7d89a3" stroke-opacity=".45" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="1 6.5"/>
+<path d="M50 27 25 73M50 27 75 73" stroke="url(#rma)" stroke-width="4.4" stroke-linecap="round"/>
+<circle cx="50" cy="27" r="18" stroke="#7cc0ff" stroke-opacity=".5" stroke-width="1.8"/><circle cx="50" cy="9" r="2.4" fill="#7cc0ff"><animateTransform attributeName="transform" type="rotate" from="0 50 27" to="360 50 27" dur="9s" repeatCount="indefinite"/></circle>
+<circle cx="50" cy="27" r="11" fill="url(#ama)"/>
+<circle cx="25" cy="73" r="8.2" fill="url(#nma)"/><circle cx="75" cy="73" r="8.2" fill="url(#nma)"/>
+<circle r="2.6" fill="#fff" opacity="0"><animateMotion dur="1.5s" begin="0.2s;3.4000000000000004s" repeatCount="1" path="M50 27 25 73" calcMode="spline" keySplines=".5 0 .3 1" keyTimes="0;1"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.15;.8;1" dur="1.5s" begin="0.2s;3.4000000000000004s" repeatCount="1"/></circle><circle r="2.6" fill="#fff" opacity="0"><animateMotion dur="1.5s" begin="1.8s;5s" repeatCount="1" path="M50 27 75 73" calcMode="spline" keySplines=".5 0 .3 1" keyTimes="0;1"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.15;.8;1" dur="1.5s" begin="1.8s;5s" repeatCount="1"/></circle><circle cx="25" cy="73" r="8" stroke="#7cc0ff" stroke-width="1.6" opacity="0"><animate attributeName="r" values="8;15" dur="1s" begin="1.7s" repeatCount="indefinite"/><animate attributeName="opacity" values=".8;0" dur="1s" begin="1.7s" repeatCount="indefinite"/></circle><circle cx="75" cy="73" r="8" stroke="#7cc0ff" stroke-width="1.6" opacity="0"><animate attributeName="r" values="8;15" dur="1s" begin="3.3s" repeatCount="indefinite"/><animate attributeName="opacity" values=".8;0" dur="1s" begin="3.3s" repeatCount="indefinite"/></circle>
+</svg>
