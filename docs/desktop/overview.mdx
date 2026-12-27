@@ -1,0 +1,92 @@
+---
+title: "DeepCrew AI Desktop"
+description: "A desktop assistant for your code and documents, built with deepcrew-ai."
+---
+
+DeepCrew AI Desktop is an app for working with your code, documents and everyday tasks on your own
+computer, with the model you choose. Its agent core is written with deepcrew-ai, the library these
+docs describe.
+
+<Columns cols={2}>
+  <Card title="Download" href="https://github.com/Aayush-Joshi-01/deepcrew-downloads/releases/latest" icon="download">
+    Windows now. Linux follows shortly, and a macOS version is coming soon.
+  </Card>
+  <Card title="Guides" href="https://github.com/Aayush-Joshi-01/deepcrew-downloads#guides" icon="book">
+    Setting up and everyday tasks.
+  </Card>
+</Columns>
+
+<Frame caption="The start page">
+  <img src="/images/desktop/start.png" alt="DeepCrew start page with the message box and the sidebar" />
+</Frame>
+
+## Choose your model
+
+Use OpenAI, Anthropic, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, Azure OpenAI, AWS Bedrock
+or any OpenAI-compatible server, or run local models with Ollama or LM Studio. Keys stay in your
+system's keychain, with an optional passphrase.
+
+<Frame>
+  <img src="/images/desktop/providers.png" alt="Settings page listing model providers and their keys" />
+</Frame>
+
+## Work on your files
+
+Add a folder as a project and decide what the assistant may change: approve each change, accept
+edits, or plan only. Every change is shown as a diff. Browse files, open Word, PowerPoint, Excel,
+PDF and Markdown, run commands and use the built-in terminal.
+
+<Frame>
+  <img src="/images/desktop/project.png" alt="A chat in a project, with a proposed file change and the side panel" />
+</Frame>
+
+## DeepSpaces
+
+Assistants made for one kind of work, such as HR, sales, legal or operations. Give one your
+instructions, documents, skills and starter tasks, and share it as a file.
+
+<Frame>
+  <img src="/images/desktop/deepspaces.png" alt="The DeepSpaces page" />
+</Frame>
+
+## Workflows
+
+Wire several agents into a graph on a canvas, test it, and see each step as it runs.
+
+<Frame>
+  <img src="/images/desktop/workflows.png" alt="The workflow canvas with agent cards" />
+</Frame>
+
+## Make it yours
+
+Nineteen themes, slash commands (including your own), skills, plugins, MCP servers, scheduled tasks
+and memory.
+
+<Frame>
+  <img src="/images/desktop/appearance.png" alt="Appearance settings with the theme picker" />
+</Frame>
+
+## Built with deepcrew-ai
+
+The app is a working example of the library. Its core is a local Python service; the window talks to
+it on your computer only.
+
+| In the app | Library |
+| --- | --- |
+| Every reply, with streaming and tools | [Agent](/concepts/agents), [running agents](/concepts/running-agents) and `@tool` |
+| Saved chats, forks and compaction | [Chat sessions](/chat/sessions) and [context compaction](/chat/context-compaction) |
+| Documents and code it makes | [Artifacts](/chat/artifacts) |
+| Workflows | [`WorkflowBuilder`](/multi-agent/workflows) |
+| Commands and long tasks | [Background tasks](/tools/background-tasks) |
+| Servers and tools you add | [MCP](/tools/mcp) |
+| Cost, token and time caps | [Usage limits](/operations/usage-limits) |
+| Answer check | [Verifier](/multi-agent/verifier) |
+| Memory | [Memory](/chat/memory), [episodic](/chat/episodic-memory) and [procedural](/chat/procedural-memory) |
+| Resuming after a crash | [Checkpoints](/operations/checkpoints) |
+
+## Good to know
+
+- The installers are not signed yet, so Windows may show a SmartScreen warning.
+- Chats and files stay on your computer. What you send to a cloud model goes to its provider.
+- Need a version shaped around your team? Contact
+  [Aayush Joshi](https://github.com/Aayush-Joshi-01).

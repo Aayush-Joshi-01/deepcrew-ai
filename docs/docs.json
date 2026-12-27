@@ -114,6 +114,17 @@
         ]
       },
       {
+        "tab": "Desktop app",
+        "groups": [
+          {
+            "group": "DeepCrew AI Desktop",
+            "pages": [
+              "desktop/overview"
+            ]
+          }
+        ]
+      },
+      {
         "tab": "API reference",
         "groups": [
           {
