@@ -8,7 +8,7 @@
     "light": "#c9f24e",
     "dark": "#4d7c0f"
   },
-  "favicon": "/images/logo.svg",
+  "favicon": {"light": "/images/logo.svg", "dark": "/images/logo.svg"},
   "logo": {
     "light": "/images/logo.svg",
     "dark": "/images/logo.svg"
@@ -109,6 +109,17 @@
             "pages": [
               "guides/examples",
               "guides/migration"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Desktop app",
+        "groups": [
+          {
+            "group": "DeepCrew AI Desktop",
+            "pages": [
+              "desktop/overview"
             ]
           }
         ]

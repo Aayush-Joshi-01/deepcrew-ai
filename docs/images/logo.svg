@@ -1,28 +1,17 @@
-<svg viewBox="0 0 44 44" xmlns="http://www.w3.org/2000/svg" fill="none">
-  <defs>
-    <filter id="g"><feGaussianBlur stdDeviation="1.8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-    <filter id="gs"><feGaussianBlur stdDeviation="1.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-    <radialGradient id="nL" cx="40%" cy="30%" r="65%"><stop offset="0%" stop-color="#fff"/><stop offset="100%" stop-color="#aaa"/></radialGradient>
-    <radialGradient id="nS" cx="40%" cy="30%" r="65%"><stop offset="0%" stop-color="#ccc"/><stop offset="100%" stop-color="#666"/></radialGradient>
-  </defs>
-  <!-- dark backdrop so the (light-colored) mark reads on GitHub's light theme too -->
-  <rect x="0" y="0" width="44" height="44" rx="10" fill="#0a0a0a"/>
-  <!-- lines -->
-  <line x1="22" y1="10" x2="9" y2="34" stroke="rgba(255,255,255,0.22)" stroke-width="1.1" stroke-linecap="round"/>
-  <line x1="22" y1="10" x2="35" y2="34" stroke="rgba(255,255,255,0.22)" stroke-width="1.1" stroke-linecap="round"/>
-  <line x1="9" y1="34" x2="35" y2="34" stroke="rgba(255,255,255,0.10)" stroke-width="0.8" stroke-dasharray="2.5 2.5" stroke-linecap="round"/>
-  <!-- orbit ring -->
-  <circle cx="22" cy="10" r="7.5" stroke="rgba(255,255,255,0.09)" stroke-width="0.8"/>
-  <!-- animated dots -->
-  <circle r="1.4" fill="white" opacity="0.8"><animateMotion dur="2s" repeatCount="indefinite"><mpath href="#pl"/></animateMotion></circle>
-  <path id="pl" d="M22,10 L9,34"/>
-  <circle r="1.4" fill="white" opacity="0.8"><animateMotion dur="2s" begin="1s" repeatCount="indefinite"><mpath href="#pr"/></animateMotion></circle>
-  <path id="pr" d="M22,10 L35,34"/>
-  <!-- nodes -->
-  <circle cx="22" cy="10" r="4.5" fill="url(#nL)" filter="url(#g)"/>
-  <circle cx="22" cy="9"  r="1.6" fill="rgba(255,255,255,0.45)"/>
-  <circle cx="9"  cy="34" r="3.2" fill="url(#nS)" filter="url(#gs)"/>
-  <circle cx="9"  cy="33.4" r="1.1" fill="rgba(255,255,255,0.38)"/>
-  <circle cx="35" cy="34" r="3.2" fill="url(#nS)" filter="url(#gs)"/>
-  <circle cx="35" cy="33.4" r="1.1" fill="rgba(255,255,255,0.38)"/>
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" fill="none">
+<defs><radialGradient id="tb" cx="50%" cy="0%" r="120%"><stop offset="0" stop-color="#1d2a52"/><stop offset=".55" stop-color="#0d1226"/><stop offset="1" stop-color="#080a14"/></radialGradient></defs>
+<rect width="100" height="100" rx="22.5" fill="url(#tb)"/>
+<rect x=".75" y=".75" width="98.5" height="98.5" rx="21.75" stroke="#fff" stroke-opacity=".1" stroke-width="1.5"/>
+<g transform="translate(13 13) scale(.74)"><defs>
+<linearGradient id="rt" x1="50" y1="27" x2="50" y2="73" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#6fb4ff"/><stop offset="1" stop-color="#dfe6f5"/></linearGradient>
+<radialGradient id="at" cx="36%" cy="30%" r="75%"><stop offset="0" stop-color="#e3f1ff"/><stop offset=".55" stop-color="#4b9bff"/><stop offset="1" stop-color="#2468e0"/></radialGradient>
+<radialGradient id="nt" cx="36%" cy="30%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#a9b4ca"/></radialGradient>
+<radialGradient id="gt"><stop offset="0" stop-color="#3d8bff" stop-opacity=".5"/><stop offset="1" stop-color="#3d8bff" stop-opacity="0"/></radialGradient></defs>
+<circle cx="50" cy="27" r="30" fill="url(#gt)"/>
+<path d="M30 79H70" stroke="#7d89a3" stroke-opacity=".45" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="1 6.5"/>
+<path d="M50 27 25 73M50 27 75 73" stroke="url(#rt)" stroke-width="4.4" stroke-linecap="round"/>
+<circle cx="50" cy="27" r="18" stroke="#7cc0ff" stroke-opacity=".5" stroke-width="1.8"/><circle cx="64.7" cy="16.5" r="2.4" fill="#7cc0ff"/>
+<circle cx="50" cy="27" r="11" fill="url(#at)"/>
+<circle cx="25" cy="73" r="8.2" fill="url(#nt)"/><circle cx="75" cy="73" r="8.2" fill="url(#nt)"/>
+</g>
 </svg>
